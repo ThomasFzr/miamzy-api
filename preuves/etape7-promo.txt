@@ -1,0 +1,64 @@
+### Sans code promo
+$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":12,"items":[{"dishId":1,"quantity":2}]}
+
+HTTP/1.1 201 Created
+RateLimit-Limit: 150
+RateLimit-Remaining: 133
+RateLimit-Reset: 60
+Location: /v1/orders/5003
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 5003,
+  "userId": 12,
+  "restaurantId": 1,
+  "status": "pending",
+  "totalCents": 1500,
+  "currency": "EUR",
+  "createdAt": "2026-12-10T08:18:11.292Z",
+  "items": [
+    {
+      "dishId": 1,
+      "name": "Plat du jour libanais",
+      "unitPriceCents": 750,
+      "quantity": 2
+    }
+  ],
+  "subtotalCents": 1500,
+  "discountCents": 0,
+  "promoCode": null
+}
+
+
+### Avec code promo BIENVENUE10
+$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":12,"items":[{"dishId":1,"quantity":2}],"promoCode":"BIENVENUE10"}
+
+HTTP/1.1 201 Created
+RateLimit-Limit: 150
+RateLimit-Remaining: 132
+RateLimit-Reset: 60
+Location: /v1/orders/5004
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 5004,
+  "userId": 12,
+  "restaurantId": 1,
+  "status": "pending",
+  "totalCents": 1350,
+  "currency": "EUR",
+  "createdAt": "2026-12-10T08:18:11.298Z",
+  "items": [
+    {
+      "dishId": 1,
+      "name": "Plat du jour libanais",
+      "unitPriceCents": 750,
+      "quantity": 2
+    }
+  ],
+  "subtotalCents": 1500,
+  "discountCents": 150,
+  "promoCode": "BIENVENUE10"
+}
+
+

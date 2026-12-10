@@ -1,0 +1,166 @@
+### 1. Lister les commandes
+$ curl http://localhost:3999/v1/orders?pageSize=3
+
+HTTP/1.1 200 OK
+RateLimit-Limit: 150
+RateLimit-Remaining: 148
+RateLimit-Reset: 60
+Content-Type: application/json; charset=utf-8
+
+{
+  "data": [
+    {
+      "id": 5000,
+      "userId": 57,
+      "restaurantId": 20,
+      "status": "paid",
+      "totalCents": 2970,
+      "currency": "EUR",
+      "createdAt": "2026-10-31T22:32:27.930Z"
+    },
+    {
+      "id": 4999,
+      "userId": 87,
+      "restaurantId": 15,
+      "status": "paid",
+      "totalCents": 1690,
+      "currency": "EUR",
+      "createdAt": "2026-10-31T21:04:55.860Z"
+    },
+    {
+      "id": 4998,
+      "userId": 12,
+      "restaurantId": 20,
+      "status": "paid",
+      "totalCents": 8970,
+      "currency": "EUR",
+      "createdAt": "2026-10-31T19:37:23.791Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "pageSize": 3,
+    "totalItems": 5000,
+    "totalPages": 1667
+  },
+  "links": {
+    "self": "/v1/orders?page=1&pageSize=3",
+    "next": "/v1/orders?page=2&pageSize=3",
+    "prev": null
+  }
+}
+
+
+### 2. Obtenir une commande
+$ curl http://localhost:3999/v1/orders/1
+
+HTTP/1.1 200 OK
+RateLimit-Limit: 150
+RateLimit-Remaining: 147
+RateLimit-Reset: 60
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 1,
+  "userId": 45,
+  "restaurantId": 17,
+  "status": "pending",
+  "totalCents": 1790,
+  "currency": "EUR",
+  "createdAt": "2026-01-01T01:27:32.069Z",
+  "items": [
+    {
+      "dishId": 97,
+      "name": "Plat du jour crêperie",
+      "unitPriceCents": 450,
+      "quantity": 2
+    },
+    {
+      "dishId": 98,
+      "name": "Spécialité crêperie",
+      "unitPriceCents": 890,
+      "quantity": 1
+    }
+  ],
+  "subtotalCents": 1790,
+  "discountCents": 0,
+  "promoCode": null
+}
+
+
+### 3. Créer une commande (201 + Location)
+$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":12,"items":[{"dishId":1,"quantity":2},{"dishId":2,"quantity":1}]}
+
+HTTP/1.1 201 Created
+RateLimit-Limit: 150
+RateLimit-Remaining: 146
+RateLimit-Reset: 60
+Location: /v1/orders/5001
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 5001,
+  "userId": 12,
+  "restaurantId": 1,
+  "status": "pending",
+  "totalCents": 2450,
+  "currency": "EUR",
+  "createdAt": "2026-12-10T08:18:11.163Z",
+  "items": [
+    {
+      "dishId": 1,
+      "name": "Plat du jour libanais",
+      "unitPriceCents": 750,
+      "quantity": 2
+    },
+    {
+      "dishId": 2,
+      "name": "Spécialité libanais",
+      "unitPriceCents": 950,
+      "quantity": 1
+    }
+  ],
+  "subtotalCents": 2450,
+  "discountCents": 0,
+  "promoCode": null
+}
+
+
+### 4. Payer la commande
+$ curl -X POST http://localhost:3999/v1/orders/5001/payments -H Content-Type: application/json -H Idempotency-Key: 9b2f4c1e-demo-etape1 -d {"method":"card"}
+
+HTTP/1.1 201 Created
+RateLimit-Limit: 150
+RateLimit-Remaining: 145
+RateLimit-Reset: 60
+Idempotent-Replayed: false
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 4021,
+  "orderId": 5001,
+  "amountCents": 2450,
+  "currency": "EUR",
+  "method": "card",
+  "status": "succeeded",
+  "createdAt": "2026-12-10T08:18:11.176Z"
+}
+
+
+### 5. Profil utilisateur
+$ curl http://localhost:3999/v1/users/12
+
+HTTP/1.1 200 OK
+RateLimit-Limit: 150
+RateLimit-Remaining: 144
+RateLimit-Reset: 60
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 12,
+  "firstName": "Nathan",
+  "lastNameInitial": "D.",
+  "memberSince": "2026-01-11T14:01:43.574Z"
+}
+
+

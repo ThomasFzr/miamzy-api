@@ -1,0 +1,330 @@
+openapi: 3.0.3
+info:
+  title: Miamzy API
+  version: 1.1.0
+  description: |
+    API de livraison de repas Miamzy (TP Web services, chapitre 1).
+
+    **Conventions (valables pour toutes les routes)**
+    - Toutes les routes sont sous `/v1`. Pas de verbe dans les URL : le verbe est la méthode HTTP.
+    - **Prix** : entiers en **centimes d'euro** (`2490` = 24,90 €), champ `currency` = `"EUR"`.
+    - **Dates** : chaînes **ISO 8601 en UTC** (`2026-11-20T10:15:00.000Z`).
+    - **Erreurs** : toujours le même corps `{ "error": { "code", "message", "details"? } }`.
+    - **Débit** : 120 requêtes / minute par client (clé `X-Api-Key` si fournie, sinon IP).
+      Au-delà : `429` + en-tête `Retry-After` (secondes). En-têtes `RateLimit-*` sur chaque réponse.
+    - Pas d'authentification à ce stade (bloc 2 du cours).
+
+    **Historique**
+    - 1.1.0 (étape 7) : ajout **optionnel** de `promoCode` à la création de commande et des champs
+      `subtotalCents`, `discountCents`, `promoCode` dans le détail. Changement non cassant : rien n'est
+      renommé ni retiré, une commande sans code se comporte exactement comme en 1.0.0. Pas de v2.
+    - 1.0.0 : les cinq besoins.
+servers:
+  - url: http://localhost:3000/v1
+
+tags:
+  - name: Orders
+  - name: Payments
+  - name: Users
+  - name: Couriers
+    description: Bonus étape 9
+
+paths:
+  /orders:
+    get:
+      tags: [Orders]
+      summary: Lister les commandes (paginé)
+      description: |
+        Retourne une page, jamais toute la table. `pageSize` vaut 20 par défaut et est
+        **plafonné à 100** : une demande plus grande n'est pas refusée mais ramenée à 100,
+        et `pagination.pageSizeCappedFrom` indique la valeur demandée.
+        Tri : commandes les plus récentes d'abord.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, default: 20, maximum: 100 } }
+        - { name: userId, in: query, description: Filtre optionnel sur un utilisateur, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Une page de commandes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderPage' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /orders/{orderId}:
+    get:
+      tags: [Orders]
+      summary: Obtenir une commande
+      parameters: [{ $ref: '#/components/parameters/orderId' }]
+      responses:
+        '200':
+          description: La commande et ses lignes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderDetail' }
+        '400': { $ref: '#/components/responses/InvalidId' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /restaurants/{restaurantId}/orders:
+    post:
+      tags: [Orders]
+      summary: Créer une commande dans un restaurant
+      description: |
+        Les prix sont calculés **par le serveur** à partir de la carte du restaurant ; le client
+        n'envoie jamais de montant. La commande est créée au statut `pending`.
+      parameters:
+        - { name: restaurantId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOrder' }
+            examples:
+              simple: { value: { userId: 12, items: [{ dishId: 1, quantity: 2 }] } }
+              avecPromo: { value: { userId: 12, items: [{ dishId: 1, quantity: 2 }], promoCode: BIENVENUE10 } }
+      responses:
+        '201':
+          description: Commande créée
+          headers:
+            Location: { schema: { type: string, example: /v1/orders/5001 } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /orders/{orderId}/payments:
+    post:
+      tags: [Payments]
+      summary: Payer une commande (idempotent)
+      description: |
+        L'en-tête **`Idempotency-Key` est obligatoire**. Le client génère un UUID v4 **par intention
+        de paiement** et renvoie **la même clé** s'il réessaie (timeout, coupure réseau).
+        - Même clé + même requête → aucun nouveau débit, la réponse d'origine est rejouée à l'identique
+          (en-tête `Idempotent-Replayed: true`).
+        - Même clé + requête différente → `422 IDEMPOTENCY_KEY_REUSED`.
+        - Nouvelle clé sur une commande déjà payée → `409 ORDER_ALREADY_PAID`.
+        - Clé conservée **24 h**.
+      parameters:
+        - { $ref: '#/components/parameters/orderId' }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 128, example: 3f1c8a2e-7b4d-4c1a-9e55-0d2b6f8a91c3 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method]
+              properties:
+                method: { type: string, enum: [card, paypal] }
+      responses:
+        '201':
+          description: Paiement accepté (ou rejoué)
+          headers:
+            Idempotent-Replayed: { schema: { type: string, enum: ['true', 'false'] } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Commande déjà payée (code ORDER_ALREADY_PAID)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /users/{userId}:
+    get:
+      tags: [Users]
+      summary: Profil public d'un utilisateur
+      description: |
+        Liste blanche de champs. **Ne sortent jamais** : email, téléphone, hash du mot de passe.
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Profil public
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '400': { $ref: '#/components/responses/InvalidId' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /couriers/{courierId}/position:
+    put:
+      tags: [Couriers]
+      summary: (Bonus) Le livreur remplace sa position courante
+      description: |
+        `PUT` car on **remplace** la position (une seule par livreur, pas d'historique).
+        Limite propre à **chaque livreur** : 20 envois / minute (usage normal : 12/min, un toutes les 5 s).
+      parameters:
+        - { name: courierId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lat, lng]
+              properties:
+                lat: { type: number, minimum: -90, maximum: 90 }
+                lng: { type: number, minimum: -180, maximum: 180 }
+      responses:
+        '200': { description: Position enregistrée, content: { application/json: { schema: { $ref: '#/components/schemas/CourierPosition' } } } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      tags: [Couriers]
+      summary: (Bonus) Le client lit la position du livreur
+      parameters:
+        - { name: courierId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Dernière position, content: { application/json: { schema: { $ref: '#/components/schemas/CourierPosition' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  parameters:
+    orderId: { name: orderId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Code stable, à utiliser par le code client
+              enum: [INVALID_JSON, INVALID_BODY, INVALID_ID, VALIDATION_FAILED, ORDER_NOT_FOUND, USER_NOT_FOUND,
+                     RESTAURANT_NOT_FOUND, POSITION_NOT_FOUND, ROUTE_NOT_FOUND, IDEMPOTENCY_KEY_REQUIRED,
+                     IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, ORDER_ALREADY_PAID, RATE_LIMITED,
+                     PAYLOAD_TOO_LARGE, INTERNAL_ERROR]
+            message: { type: string, description: Ce qui s'est passé et quoi faire, pour un humain }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string, example: items }
+                  issue: { type: string, example: 'le panier est vide : ajoutez au moins un plat { dishId, quantity }' }
+
+    OrderSummary:
+      type: object
+      properties:
+        id: { type: integer, example: 5001 }
+        userId: { type: integer, example: 12 }
+        restaurantId: { type: integer, example: 3 }
+        status: { type: string, enum: [pending, paid] }
+        totalCents: { type: integer, description: Montant à payer en centimes, remise déduite, example: 2490 }
+        currency: { type: string, enum: [EUR] }
+        createdAt: { type: string, format: date-time, example: '2026-11-20T10:15:00.000Z' }
+
+    OrderDetail:
+      allOf:
+        - $ref: '#/components/schemas/OrderSummary'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  dishId: { type: integer }
+                  name: { type: string }
+                  unitPriceCents: { type: integer }
+                  quantity: { type: integer }
+            subtotalCents: { type: integer, description: 'Depuis 1.1.0. Somme des lignes avant remise.' }
+            discountCents: { type: integer, description: 'Depuis 1.1.0. 0 sans code promo.' }
+            promoCode: { type: string, nullable: true, description: 'Depuis 1.1.0.' }
+
+    OrderPage:
+      type: object
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }
+        pagination:
+          type: object
+          properties:
+            page: { type: integer }
+            pageSize: { type: integer, description: Taille effective (≤ 100) }
+            totalItems: { type: integer }
+            totalPages: { type: integer }
+            pageSizeCappedFrom: { type: integer, description: Présent seulement si la taille demandée dépassait 100 }
+        links:
+          type: object
+          properties:
+            self: { type: string }
+            next: { type: string, nullable: true }
+            prev: { type: string, nullable: true }
+
+    CreateOrder:
+      type: object
+      required: [userId, items]
+      properties:
+        userId: { type: integer, minimum: 1 }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [dishId, quantity]
+            properties:
+              dishId: { type: integer, minimum: 1 }
+              quantity: { type: integer, minimum: 1, maximum: 50 }
+        promoCode: { type: string, description: 'Optionnel, depuis 1.1.0. Insensible à la casse.', example: BIENVENUE10 }
+
+    Payment:
+      type: object
+      properties:
+        id: { type: integer }
+        orderId: { type: integer }
+        amountCents: { type: integer }
+        currency: { type: string, enum: [EUR] }
+        method: { type: string, enum: [card, paypal] }
+        status: { type: string, enum: [succeeded] }
+        createdAt: { type: string, format: date-time }
+
+    UserProfile:
+      type: object
+      properties:
+        id: { type: integer }
+        firstName: { type: string, example: Léa }
+        lastNameInitial: { type: string, example: M. }
+        memberSince: { type: string, format: date-time }
+
+    CourierPosition:
+      type: object
+      properties:
+        courierId: { type: integer }
+        lat: { type: number }
+        lng: { type: number }
+        updatedAt: { type: string, format: date-time }
+
+  responses:
+    BadRequest:
+      description: Requête illisible (INVALID_JSON, INVALID_BODY, INVALID_ID, IDEMPOTENCY_KEY_REQUIRED…)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    InvalidId:
+      description: Identifiant qui n'est pas un entier positif (INVALID_ID)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Ressource inexistante (ORDER_NOT_FOUND, USER_NOT_FOUND, RESTAURANT_NOT_FOUND…)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ValidationFailed:
+      description: JSON lisible mais champs invalides (VALIDATION_FAILED, avec details)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    RateLimited:
+      description: Trop de requêtes (RATE_LIMITED)
+      headers:
+        Retry-After: { schema: { type: integer }, description: Secondes à attendre }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

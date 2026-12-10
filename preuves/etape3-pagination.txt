@@ -1,0 +1,10 @@
+### pageSize=100000 -> 100 éléments max
+$ curl 'http://localhost:3999/v1/orders?pageSize=100000'
+
+éléments renvoyés : 100
+pagination : {"page":1,"pageSize":100,"totalItems":5001,"totalPages":51,"pageSizeCappedFrom":100000}
+links : {"self":"/v1/orders?page=1&pageSize=100","next":"/v1/orders?page=2&pageSize=100","prev":null}
+
+### Requêtes SQL réellement envoyées à la base
+[SQL] SELECT id, user_id, restaurant_id, status, total_cents, created_at FROM orders ORDER BY id DESC LIMIT ? OFFSET ? -- params: [100,0]
+[SQL] SELECT COUNT(*) AS n FROM orders -- params: []

@@ -1,0 +1,22 @@
+### 200 requêtes GET /v1/orders/1 avec X-Api-Key: client-A (limite : 150 par minute et par client)
+ 150 200
+  50 429
+
+### Réponse 429 complète
+HTTP/1.1 429 Too Many Requests
+RateLimit-Limit: 150
+RateLimit-Remaining: 0
+RateLimit-Reset: 59
+Retry-After: 59
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "RATE_LIMITED",
+    "message": "Trop de requêtes : 150 autorisées par 60 s. Réessayez dans 59 s."
+  }
+}
+
+
+### Pendant ce temps, client-B n'est pas bloqué
+200

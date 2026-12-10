@@ -1,0 +1,133 @@
+### Création d'une commande à payer
+$ curl -X POST http://localhost:3999/v1/restaurants/2/orders -H Content-Type: application/json -d {"userId":5,"items":[{"dishId":8,"quantity":1}]}
+
+HTTP/1.1 201 Created
+RateLimit-Limit: 150
+RateLimit-Remaining: 140
+RateLimit-Reset: 60
+Location: /v1/orders/5002
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 5002,
+  "userId": 5,
+  "restaurantId": 2,
+  "status": "pending",
+  "totalCents": 1600,
+  "currency": "EUR",
+  "createdAt": "2026-12-10T08:18:11.235Z",
+  "items": [
+    {
+      "dishId": 8,
+      "name": "Plat du jour pizzeria",
+      "unitPriceCents": 1600,
+      "quantity": 1
+    }
+  ],
+  "subtotalCents": 1600,
+  "discountCents": 0,
+  "promoCode": null
+}
+
+
+### Envoi n°1, même clé
+$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Idempotency-Key: 7d1e0c5a-retry-demo -d {"method":"card"}
+
+HTTP/1.1 201 Created
+RateLimit-Limit: 150
+RateLimit-Remaining: 139
+RateLimit-Reset: 60
+Idempotent-Replayed: false
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 4022,
+  "orderId": 5002,
+  "amountCents": 1600,
+  "currency": "EUR",
+  "method": "card",
+  "status": "succeeded",
+  "createdAt": "2026-12-10T08:18:11.246Z"
+}
+
+
+### Envoi n°2, même clé
+$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Idempotency-Key: 7d1e0c5a-retry-demo -d {"method":"card"}
+
+HTTP/1.1 201 Created
+RateLimit-Limit: 150
+RateLimit-Remaining: 138
+RateLimit-Reset: 60
+Idempotent-Replayed: true
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 4022,
+  "orderId": 5002,
+  "amountCents": 1600,
+  "currency": "EUR",
+  "method": "card",
+  "status": "succeeded",
+  "createdAt": "2026-12-10T08:18:11.246Z"
+}
+
+
+### Envoi n°3, même clé
+$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Idempotency-Key: 7d1e0c5a-retry-demo -d {"method":"card"}
+
+HTTP/1.1 201 Created
+RateLimit-Limit: 150
+RateLimit-Remaining: 137
+RateLimit-Reset: 60
+Idempotent-Replayed: true
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 4022,
+  "orderId": 5002,
+  "amountCents": 1600,
+  "currency": "EUR",
+  "method": "card",
+  "status": "succeeded",
+  "createdAt": "2026-12-10T08:18:11.246Z"
+}
+
+
+### Nouvelle clé sur la même commande -> 409, pas de 2e débit
+$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Idempotency-Key: 11111111-new-key -d {"method":"card"}
+
+HTTP/1.1 409 Conflict
+RateLimit-Limit: 150
+RateLimit-Remaining: 136
+RateLimit-Reset: 60
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "ORDER_ALREADY_PAID",
+    "message": "La commande 5002 est déjà payée. Aucun nouveau débit n'a été fait."
+  }
+}
+
+
+### Sans clé -> 400
+$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -d {"method":"card"}
+
+HTTP/1.1 400 Bad Request
+RateLimit-Limit: 150
+RateLimit-Remaining: 135
+RateLimit-Reset: 60
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "IDEMPOTENCY_KEY_REQUIRED",
+    "message": "En-tête Idempotency-Key manquant. Générez un UUID côté client pour ce paiement et renvoyez le même en cas de nouvel essai."
+  }
+}
+
+
+### Table payments pour la commande 5002
+ id   order_id  amount_cents  method    idempotency_key           created_at
+----  --------  ------------  ------  -------------------  ------------------------
+4022      5002          1600  card    7d1e0c5a-retry-demo  2026-12-10T08:18:11.246Z

@@ -1,0 +1,15 @@
+### Livreur 1 normal : 3 positions, livreur 2 qui s'emballe : 50 envois d'affilée
+livreur 1 -> 200
+livreur 1 -> 200
+livreur 1 -> 200
+livreur 2 :   20 200
+livreur 2 :   30 429
+livreur 1 après la rafale -> 200
+
+### Le client lit la position du livreur 1
+{
+  "courierId": 1,
+  "lat": 45.77,
+  "lng": 4.836,
+  "updatedAt": "2026-12-10T08:18:12.719Z"
+}

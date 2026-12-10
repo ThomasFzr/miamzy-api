@@ -1,0 +1,54 @@
+### Commande inexistante -> 404
+$ curl http://localhost:3999/v1/orders/999999
+
+HTTP/1.1 404 Not Found
+RateLimit-Limit: 150
+RateLimit-Remaining: 143
+RateLimit-Reset: 60
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "ORDER_NOT_FOUND",
+    "message": "Aucune commande avec l'id 999999."
+  }
+}
+
+
+### Panier vide -> 422
+$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":12,"items":[]}
+
+HTTP/1.1 422 Unprocessable Entity
+RateLimit-Limit: 150
+RateLimit-Remaining: 142
+RateLimit-Reset: 60
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "La requête contient des champs invalides. Corrigez les champs listés dans details.",
+    "details": [
+      {
+        "field": "items",
+        "issue": "le panier est vide : ajoutez au moins un plat { dishId, quantity }"
+      }
+    ]
+  }
+}
+
+
+### JSON illisible -> 400 (pas 500)
+$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId": 12,,
+
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "INVALID_JSON",
+    "message": "Le corps de la requête n'est pas un JSON valide. Vérifiez la syntaxe (guillemets, virgules, accolades)."
+  }
+}
+
+

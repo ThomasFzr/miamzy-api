@@ -1,0 +1,35 @@
+### npm test (tout est en place)
+  ✔ paiement rejoué 3 fois avec la même clé = un seul paiement, 3 réponses identiques (33.521459ms)
+  ✔ paiement sans clé refusé avec un message clair (0.819208ms)
+  ✔ la liste ne déborde jamais : défaut paginé, 100 000 plafonné au max (1.901458ms)
+  ✔ profil sans fuite : ni email, ni téléphone, ni hash, ni dans la commande (0.911166ms)
+  ✔ erreurs honnêtes et de même forme : 404, panier vide, JSON illisible (1.80875ms)
+  ✔ code promo appliqué une seule fois ; sans code, rien ne change (1.411458ms)
+✔ Miamzy API (65.62875ms)
+  ✔ au-delà de la limite : 429 + Retry-After, les autres clients passent (5.476625ms)
+  ✔ bonus : un livreur qui s'emballe est bloqué, pas les autres (2.380041ms)
+✔ limitation de débit (30.149125ms)
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+
+### Sabotage : pagination (protection retirée -> un test doit passer au rouge)
+✖ Miamzy API (71.341417ms)
+ℹ pass 7
+ℹ fail 1
+✖ failing tests:
+✖ la liste ne déborde jamais : défaut paginé, 100 000 plafonné au max (8.901042ms)
+
+### Sabotage : idempotence (protection retirée -> un test doit passer au rouge)
+✖ Miamzy API (63.12275ms)
+ℹ pass 7
+ℹ fail 1
+✖ failing tests:
+✖ paiement rejoué 3 fois avec la même clé = un seul paiement, 3 réponses identiques (27.925791ms)
+
+### Sabotage : fuite (protection retirée -> un test doit passer au rouge)
+✖ Miamzy API (63.922333ms)
+ℹ pass 7
+ℹ fail 1
+✖ failing tests:
+✖ profil sans fuite : ni email, ni téléphone, ni hash, ni dans la commande (1.098083ms)
