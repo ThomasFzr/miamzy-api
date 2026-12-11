@@ -1,0 +1,94 @@
+### Admin : GET /v1/admin/orders -> 200 (toutes les commandes de tous les clients)
+HTTP 200
+{"pagination":{"page":1,"pageSize":5,"totalItems":5001,"totalPages":1001},"userIds":[1,26,26,55,142]}
+
+### Client : GET /v1/admin/orders -> 403
+$ curl http://localhost:3997/v1/admin/orders -H Authorization: Bearer <jeton>
+
+HTTP/1.1 403 Forbidden
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "FORBIDDEN",
+    "message": "Votre compte n'a pas le droit d'effectuer cette action."
+  }
+}
+
+
+### Sans jeton : GET /v1/admin/orders -> 401
+$ curl http://localhost:3997/v1/admin/orders
+
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="miamzy"
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "AUTH_REQUIRED",
+    "message": "Jeton manquant. Connectez-vous (POST /v1/auth/login) puis envoyez Authorization: Bearer <jeton>."
+  }
+}
+
+
+### Client : passer sa commande 933 à « livrée » -> 403
+$ curl -X PATCH http://localhost:3997/v1/orders/933 -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"status":"delivered"}
+
+HTTP/1.1 403 Forbidden
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "FORBIDDEN",
+    "message": "Votre compte n'a pas le droit d'effectuer cette action."
+  }
+}
+
+
+### Livreur assigné (livreur1) : passer la commande 933 à « livrée » -> 200
+$ curl -X PATCH http://localhost:3997/v1/orders/933 -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"status":"delivered"}
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 933,
+  "userId": 1,
+  "restaurantId": 6,
+  "status": "delivered",
+  "courierId": 3,
+  "totalCents": 9780,
+  "currency": "EUR",
+  "createdAt": "2026-02-26T17:09:40.923Z",
+  "items": [
+    {
+      "dishId": 35,
+      "name": "Dessert maison thaï",
+      "unitPriceCents": 900,
+      "quantity": 3
+    },
+    {
+      "dishId": 35,
+      "name": "Dessert maison thaï",
+      "unitPriceCents": 900,
+      "quantity": 1
+    },
+    {
+      "dishId": 37,
+      "name": "Formule midi thaï",
+      "unitPriceCents": 2190,
+      "quantity": 2
+    },
+    {
+      "dishId": 35,
+      "name": "Dessert maison thaï",
+      "unitPriceCents": 900,
+      "quantity": 2
+    }
+  ],
+  "subtotalCents": 9780,
+  "discountCents": 0,
+  "promoCode": null
+}
+
+

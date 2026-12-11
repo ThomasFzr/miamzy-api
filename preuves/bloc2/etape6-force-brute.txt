@@ -1,0 +1,60 @@
+### Série de 6 appels sur client2@miamzy.test : 5 mauvais mots de passe, puis le BON
+essai "azerty" -> {
+  "error": {
+    "code": "INVALID_CREDENTIALS",
+    "message": "E-mail ou mot de passe incorrect."
+  }
+} HTTP 401
+essai "soleil123" -> {
+  "error": {
+    "code": "INVALID_CREDENTIALS",
+    "message": "E-mail ou mot de passe incorrect."
+  }
+} HTTP 401
+essai "motdepasse" -> {
+  "error": {
+    "code": "INVALID_CREDENTIALS",
+    "message": "E-mail ou mot de passe incorrect."
+  }
+} HTTP 401
+essai "123456789" -> {
+  "error": {
+    "code": "INVALID_CREDENTIALS",
+    "message": "E-mail ou mot de passe incorrect."
+  }
+} HTTP 401
+essai "password1" -> {
+  "error": {
+    "code": "INVALID_CREDENTIALS",
+    "message": "E-mail ou mot de passe incorrect."
+  }
+} HTTP 401
+
+### 6e appel, avec le BON mot de passe -> 429 + Retry-After
+$ curl -X POST http://localhost:3997/v1/auth/login -H Content-Type: application/json -d {"email":"client2@miamzy.test","password":"<DEMO_PASSWORD>"}
+
+HTTP/1.1 429 Too Many Requests
+Retry-After: 900
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "TOO_MANY_LOGIN_ATTEMPTS",
+    "message": "Trop d'essais de connexion. Réessayez dans 900 s."
+  }
+}
+
+
+### Un autre compte n'est pas bloqué (client1, bon mot de passe)
+HTTP 200
+
+### Journal du serveur : chaque échec est noté, e-mail masqué, JAMAIS le mot de passe
+[auth] échec de connexion compte=cl***@miamzy.test ip=::1 échecs=1
+[auth] échec de connexion compte=cl***@miamzy.test ip=::1 échecs=2
+[auth] échec de connexion compte=cl***@miamzy.test ip=::1 échecs=3
+[auth] échec de connexion compte=cl***@miamzy.test ip=::1 échecs=4
+[auth] échec de connexion compte=cl***@miamzy.test ip=::1 échecs=5 -> compte bloqué 900 s
+
+### Recherche des mots de passe tentés dans le journal
+occurrences : 0 0 0 0 0 0
+

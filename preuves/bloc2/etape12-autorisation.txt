@@ -1,0 +1,82 @@
+Parcours réel : la fausse appli partenaire scripts/nutriapp-demo.js (http://localhost:4000) lance
+le parcours OAuth 2 (code + PKCE) vers l'API. Les clics sont faits par curl, les captures par Chrome.
+
+### 1. NutriApp redirige le client vers l'écran d'autorisation de Miamzy
+http://localhost:3997/oauth/authorize?response_type=code&client_id=nutriapp&redirect_uri=http%3A%2F%2Flocalhost%3A4000%2Fcallback&state=1OaywZF5eMZLWO4NdqdSEw&code_challenge=450WIKF_1h3VR4fCaM3R77O769bIwK9FLuOqZC0UkzI&code_challenge_method=S256
+
+### La page (en-têtes : elle ne peut pas être affichée dans le cadre d'un autre site)
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+X-Frame-Options: DENY
+Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'
+Cache-Control: no-store
+Referrer-Policy: no-referrer
+
+Texte de la page : NutriApp souhaite lire vos commandes
+Capture : etape12-1-ecran-autorisation.png
+
+### 2a. Le client clique « Refuser » -> retour chez NutriApp avec error=access_denied, aucun code
+HTTP/1.1 303 See Other
+Location: http://localhost:4000/callback?error=access_denied&state=5dxTM0FnrhTeXItoh8zaFQ
+
+### 2b. Le client saisit ses identifiants SUR LA PAGE DE MIAMZY et clique « Autoriser »
+-> 303 vers l'adresse de retour enregistrée, avec un code à usage unique (60 s) :
+http://localhost:4000/callback?code=<code>&state=1OaywZF5eMZLWO4NdqdSEw
+
+NutriApp échange le code contre un jeton (POST /v1/oauth/token, avec son code_verifier PKCE),
+puis lit les commandes du client. Capture : etape12-2-acces-accorde.png
+
+### Le même code, rejoué par un attaquant qui l'aurait intercepté (déjà utilisé, et sans le code_verifier de NutriApp) -> refusé
+{
+  "error": {
+    "code": "INVALID_GRANT",
+    "message": "Code d'autorisation invalide, expiré ou déjà utilisé. Recommencez le parcours d'autorisation."
+  }
+} HTTP 400
+
+### 3. Le client voit ses autorisations
+$ curl http://localhost:3997/v1/me/authorizations -H Authorization: Bearer <jeton>
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "data": [
+    {
+      "id": "17965aa2-a2db-4e0d-8ca7-a9afc60ed071",
+      "clientId": "nutriapp",
+      "clientName": "NutriApp",
+      "scope": [
+        "orders:read"
+      ],
+      "createdAt": "2026-12-11T11:02:08.595Z"
+    }
+  ]
+}
+
+
+### Un AUTRE client tente de retirer cet accès -> 404
+$ curl -X DELETE http://localhost:3997/v1/me/authorizations/17965aa2-a2db-4e0d-8ca7-a9afc60ed071 -H Authorization: Bearer <jeton>
+
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "AUTHORIZATION_NOT_FOUND",
+    "message": "Aucune autorisation avec cet id sur votre compte."
+  }
+}
+
+
+### Le client retire l'accès de NutriApp -> 204
+$ curl -X DELETE http://localhost:3997/v1/me/authorizations/17965aa2-a2db-4e0d-8ca7-a9afc60ed071 -H Authorization: Bearer <jeton>
+
+HTTP/1.1 204 No Content
+
+
+
+### NutriApp réessaie de lire les commandes avec son jeton -> refusé
+HTTP 401 TOKEN_REVOKED
+Capture : etape12-3-acces-retire.png
+

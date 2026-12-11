@@ -1,9 +1,9 @@
 ### Commande inexistante -> 404
-$ curl http://localhost:3999/v1/orders/999999
+$ curl http://localhost:3999/v1/orders/999999 -H Authorization: Bearer <jeton>
 
 HTTP/1.1 404 Not Found
 RateLimit-Limit: 150
-RateLimit-Remaining: 143
+RateLimit-Remaining: 139
 RateLimit-Reset: 60
 Content-Type: application/json; charset=utf-8
 
@@ -16,11 +16,11 @@ Content-Type: application/json; charset=utf-8
 
 
 ### Panier vide -> 422
-$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":12,"items":[]}
+$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"items":[]}
 
 HTTP/1.1 422 Unprocessable Entity
 RateLimit-Limit: 150
-RateLimit-Remaining: 142
+RateLimit-Remaining: 138
 RateLimit-Reset: 60
 Content-Type: application/json; charset=utf-8
 
@@ -39,7 +39,7 @@ Content-Type: application/json; charset=utf-8
 
 
 ### JSON illisible -> 400 (pas 500)
-$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId": 12,,
+$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"items": [,
 
 HTTP/1.1 400 Bad Request
 Content-Type: application/json; charset=utf-8

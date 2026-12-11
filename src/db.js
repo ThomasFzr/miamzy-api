@@ -17,13 +17,15 @@ CREATE TABLE IF NOT EXISTS dishes (
   price_cents    INTEGER NOT NULL CHECK (price_cents >= 0)
 );
 
+-- Bloc 2, étape 1 : un rôle par compte. password_hash = scrypt salé, jamais le mot de passe.
 CREATE TABLE IF NOT EXISTS users (
   id             INTEGER PRIMARY KEY,
   first_name     TEXT NOT NULL,
   last_name      TEXT NOT NULL,
   email          TEXT NOT NULL UNIQUE,
-  phone          TEXT NOT NULL,
+  phone          TEXT,
   password_hash  TEXT NOT NULL,
+  role           TEXT NOT NULL DEFAULT 'client' CHECK (role IN ('client', 'courier', 'admin')),
   created_at     TEXT NOT NULL
 );
 
@@ -37,7 +39,8 @@ CREATE TABLE IF NOT EXISTS orders (
   id              INTEGER PRIMARY KEY,
   user_id         INTEGER NOT NULL REFERENCES users(id),
   restaurant_id   INTEGER NOT NULL REFERENCES restaurants(id),
-  status          TEXT NOT NULL CHECK (status IN ('pending', 'paid')),
+  status          TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'delivered')),
+  courier_id      INTEGER REFERENCES users(id),
   subtotal_cents  INTEGER NOT NULL,
   discount_cents  INTEGER NOT NULL DEFAULT 0,
   total_cents     INTEGER NOT NULL,
@@ -45,6 +48,8 @@ CREATE TABLE IF NOT EXISTS orders (
   created_at      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
+CREATE INDEX IF NOT EXISTS idx_orders_courier ON orders(courier_id);
+CREATE INDEX IF NOT EXISTS idx_orders_restaurant ON orders(restaurant_id);
 
 CREATE TABLE IF NOT EXISTS order_items (
   id                INTEGER PRIMARY KEY,
@@ -68,6 +73,8 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 
 -- Réponse mémorisée pour chaque clé : un renvoi rejoue exactement la même réponse.
+-- Bloc 2 : la clé est préfixée par l'id de l'utilisateur ("12:<uuid>"). Sans ce préfixe,
+-- quelqu'un qui devine la clé d'un autre client recevrait la réponse de SON paiement.
 CREATE TABLE IF NOT EXISTS idempotency_keys (
   key            TEXT PRIMARY KEY,
   request_hash   TEXT NOT NULL,
@@ -77,6 +84,44 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
 );
 
 -- Bonus étape 9 : une seule position courante par livreur (PUT = remplacer).
+-- Bloc 2, étape 10 : un jeton partenaire = une ligne. revoked_at rempli => jeton refusé.
+CREATE TABLE IF NOT EXISTS partner_tokens (
+  id             TEXT PRIMARY KEY,
+  partner_name   TEXT NOT NULL,
+  restaurant_id  INTEGER NOT NULL REFERENCES restaurants(id),
+  scope          TEXT NOT NULL,
+  created_at     TEXT NOT NULL,
+  expires_at     TEXT NOT NULL,
+  revoked_at     TEXT
+);
+
+-- Bloc 2, bonus étape 12 : OAuth 2 (code d'autorisation + PKCE).
+-- Applications partenaires enregistrées, avec l'UNIQUE adresse de retour autorisée.
+CREATE TABLE IF NOT EXISTS oauth_clients (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  redirect_uri  TEXT NOT NULL
+);
+-- Codes d'autorisation : stockés HACHÉS, valables 60 s, utilisables une seule fois.
+CREATE TABLE IF NOT EXISTS oauth_codes (
+  code_hash       TEXT PRIMARY KEY,
+  client_id       TEXT NOT NULL REFERENCES oauth_clients(id),
+  user_id         INTEGER NOT NULL REFERENCES users(id),
+  redirect_uri    TEXT NOT NULL,
+  code_challenge  TEXT NOT NULL,
+  expires_at      TEXT NOT NULL,
+  used_at         TEXT
+);
+-- Un accord donné par un client à une application. revoked_at rempli => jeton refusé.
+CREATE TABLE IF NOT EXISTS oauth_grants (
+  id          TEXT PRIMARY KEY,
+  client_id   TEXT NOT NULL REFERENCES oauth_clients(id),
+  user_id     INTEGER NOT NULL REFERENCES users(id),
+  scope       TEXT NOT NULL,
+  created_at  TEXT NOT NULL,
+  revoked_at  TEXT
+);
+
 CREATE TABLE IF NOT EXISTS courier_positions (
   courier_id  INTEGER PRIMARY KEY,
   lat         REAL NOT NULL,
@@ -87,6 +132,8 @@ CREATE TABLE IF NOT EXISTS courier_positions (
 
 export function openDb(path = process.env.DB_PATH ?? 'miamzy.db', { logSql = false } = {}) {
   const db = new DatabaseSync(path);
+  // busy_timeout : si un autre processus tient le verrou, on attend jusqu'à 5 s au lieu d'échouer.
+  db.exec('PRAGMA busy_timeout = 5000;');
   db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
   if (logSql) {

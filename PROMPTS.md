@@ -93,3 +93,67 @@ de commencer que la partie 1 devait être faite sans elle.
 présentées en liste).
 
 **Ce qui a été corrigé, et pourquoi** : rien sur le fond ; seule la présentation a changé.
+
+---
+
+# Bloc 2 — Attaquer, puis sécuriser
+
+## Prompt 5 — Réalisation de la partie 2 du bloc 2
+
+**Prompt** :
+> Voici l'énoncé du TP du bloc 2 (fichier `tp.html`). Réalise la partie 2 dans le même dépôt, à
+> partir de l'API du TP 1 : les étapes 1 à 11, les tests de sécurité, les preuves dans
+> `preuves/bloc2/` et la suite du journal de décisions. Les résultats du TP 1 doivent toujours passer.
+
+**Ce qui a été retenu** :
+- **Étapes 1 à 3** : comptes et rôles, mots de passe hachés avec scrypt (paramètres OWASP),
+  connexion qui rend un JWT HS256 de 15 minutes, vérification stricte de la signature et de
+  l'algorithme.
+- **Étapes 4 et 5** : identité lue dans le jeton, 404 pour la ressource d'un autre, refus par défaut
+  (une route sans liste de rôles empêche l'API de démarrer), routes admin.
+- **Étapes 6 à 8** : blocage d'un compte après 5 échecs (journal sans mot de passe), listes blanches
+  de champs, recherche de restaurants par requête paramétrée.
+- **Étapes 9 et 10** : secrets dans `.env` généré par `npm run init-env`, jeton partenaire limité à
+  un restaurant, en lecture, révocable.
+- **Étape 11** : 11 tests de sécurité, et 5 nouveaux sabotages qui font chacun passer un test au rouge.
+- Le bonus (étape 12) a été fait au prompt suivant.
+- Les 8 tests du TP 1 ont été adaptés pour passer avec un jeton, et passent.
+- La partie 1 (`REPONSES-BLOC2.md`) n'a pas été rédigée par l'IA : seul le modèle vide a été créé.
+
+**Ce qui a été corrigé, et pourquoi** :
+- **Test qui plantait** : un test envoyait un corps JSON avec une requête GET, ce que `fetch`
+  refuse. Corrigé dans le test.
+- **Script de preuves bloqué** : deux serveurs ouvraient la même base SQLite en même temps et le
+  second échouait (« database is locked »). Ajout d'un `busy_timeout` à l'ouverture de la base, et
+  démarrage des serveurs l'un après l'autre.
+- **Preuve de l'étape 6 faussée** : une étape précédente du script avait déjà raté une connexion sur
+  le même compte, si bien que le blocage arrivait au 5e appel au lieu du 6e. L'étape 2 utilise
+  maintenant un autre compte.
+- **Masquage du mot de passe dans les preuves** : la première version envoyait de vraies tentatives
+  de connexion avec un faux mot de passe pour l'affichage, ce qui comptait comme des échecs. Le mot de
+  passe est maintenant masqué dans la commande affichée.
+- **Preuve de l'étape 10** : elle émettait deux jetons partenaires différents (un affiché, un
+  décodé). Un seul jeton est émis, affiché puis décodé.
+
+## Prompt 6 — Bonus, vérifications et rendu
+
+**Prompt** :
+> Fais tout ce qui reste possible : le bonus de l'étape 12, la vérification du contrat, les preuves
+> à jour, puis le commit et le push.
+
+**Ce qui a été retenu** :
+- **Bonus étape 12** : écran d'autorisation OAuth 2 (code d'autorisation + PKCE), révocation par le
+  client, fausse appli partenaire (`scripts/nutriapp-demo.js`) et trois captures réelles du parcours
+  faites avec Chrome sans interface. Un test et un sabotage (`pkce`) en plus.
+- **Contrat** : vérifié avec un petit script Ruby (YAML valide, toutes les références résolues,
+  chaque route du code présente dans le contrat et inversement).
+- **Preuves du TP 1** régénérées : elles montrent maintenant les mêmes résultats, avec un jeton.
+
+**Ce qui a été corrigé, et pourquoi** :
+- **Message de révocation** : il disait « Contactez Miamzy », ce qui n'a pas de sens quand c'est le
+  client lui-même qui a retiré l'accès. Message rendu neutre.
+- **Compatibilité du script de preuves** : `mapfile` n'existe pas dans le bash 3.2 de macOS,
+  remplacé par une boucle.
+- **Libellé d'une preuve** : le rejeu du code était présenté comme un simple « usage unique », alors
+  que la requête rejouée n'avait pas non plus le bon `code_verifier`. Libellé corrigé pour dire
+  exactement ce qui est montré.

@@ -1,21 +1,22 @@
 ### Sans code promo
-$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":12,"items":[{"dishId":1,"quantity":2}]}
+$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"items":[{"dishId":1,"quantity":2}]}
 
 HTTP/1.1 201 Created
 RateLimit-Limit: 150
-RateLimit-Remaining: 133
+RateLimit-Remaining: 129
 RateLimit-Reset: 60
 Location: /v1/orders/5003
 Content-Type: application/json; charset=utf-8
 
 {
   "id": 5003,
-  "userId": 12,
+  "userId": 1,
   "restaurantId": 1,
   "status": "pending",
+  "courierId": null,
   "totalCents": 1500,
   "currency": "EUR",
-  "createdAt": "2026-12-10T08:18:11.292Z",
+  "createdAt": "2026-12-11T11:01:29.202Z",
   "items": [
     {
       "dishId": 1,
@@ -31,23 +32,24 @@ Content-Type: application/json; charset=utf-8
 
 
 ### Avec code promo BIENVENUE10
-$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":12,"items":[{"dishId":1,"quantity":2}],"promoCode":"BIENVENUE10"}
+$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"items":[{"dishId":1,"quantity":2}],"promoCode":"BIENVENUE10"}
 
 HTTP/1.1 201 Created
 RateLimit-Limit: 150
-RateLimit-Remaining: 132
-RateLimit-Reset: 60
+RateLimit-Remaining: 128
+RateLimit-Reset: 59
 Location: /v1/orders/5004
 Content-Type: application/json; charset=utf-8
 
 {
   "id": 5004,
-  "userId": 12,
+  "userId": 1,
   "restaurantId": 1,
   "status": "pending",
+  "courierId": null,
   "totalCents": 1350,
   "currency": "EUR",
-  "createdAt": "2026-12-10T08:18:11.298Z",
+  "createdAt": "2026-12-11T11:01:29.212Z",
   "items": [
     {
       "dishId": 1,

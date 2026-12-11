@@ -1,21 +1,22 @@
 ### Création d'une commande à payer
-$ curl -X POST http://localhost:3999/v1/restaurants/2/orders -H Content-Type: application/json -d {"userId":5,"items":[{"dishId":8,"quantity":1}]}
+$ curl -X POST http://localhost:3999/v1/restaurants/2/orders -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"items":[{"dishId":8,"quantity":1}]}
 
 HTTP/1.1 201 Created
 RateLimit-Limit: 150
-RateLimit-Remaining: 140
+RateLimit-Remaining: 136
 RateLimit-Reset: 60
 Location: /v1/orders/5002
 Content-Type: application/json; charset=utf-8
 
 {
   "id": 5002,
-  "userId": 5,
+  "userId": 1,
   "restaurantId": 2,
   "status": "pending",
+  "courierId": null,
   "totalCents": 1600,
   "currency": "EUR",
-  "createdAt": "2026-12-10T08:18:11.235Z",
+  "createdAt": "2026-12-11T11:01:29.125Z",
   "items": [
     {
       "dishId": 8,
@@ -31,74 +32,74 @@ Content-Type: application/json; charset=utf-8
 
 
 ### Envoi n°1, même clé
-$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Idempotency-Key: 7d1e0c5a-retry-demo -d {"method":"card"}
+$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Authorization: Bearer <jeton> -H Idempotency-Key: 7d1e0c5a-retry-demo -d {"method":"card"}
 
 HTTP/1.1 201 Created
 RateLimit-Limit: 150
-RateLimit-Remaining: 139
+RateLimit-Remaining: 135
 RateLimit-Reset: 60
 Idempotent-Replayed: false
 Content-Type: application/json; charset=utf-8
 
 {
-  "id": 4022,
+  "id": 3967,
   "orderId": 5002,
   "amountCents": 1600,
   "currency": "EUR",
   "method": "card",
   "status": "succeeded",
-  "createdAt": "2026-12-10T08:18:11.246Z"
+  "createdAt": "2026-12-11T11:01:29.139Z"
 }
 
 
 ### Envoi n°2, même clé
-$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Idempotency-Key: 7d1e0c5a-retry-demo -d {"method":"card"}
+$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Authorization: Bearer <jeton> -H Idempotency-Key: 7d1e0c5a-retry-demo -d {"method":"card"}
 
 HTTP/1.1 201 Created
 RateLimit-Limit: 150
-RateLimit-Remaining: 138
+RateLimit-Remaining: 134
 RateLimit-Reset: 60
 Idempotent-Replayed: true
 Content-Type: application/json; charset=utf-8
 
 {
-  "id": 4022,
+  "id": 3967,
   "orderId": 5002,
   "amountCents": 1600,
   "currency": "EUR",
   "method": "card",
   "status": "succeeded",
-  "createdAt": "2026-12-10T08:18:11.246Z"
+  "createdAt": "2026-12-11T11:01:29.139Z"
 }
 
 
 ### Envoi n°3, même clé
-$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Idempotency-Key: 7d1e0c5a-retry-demo -d {"method":"card"}
+$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Authorization: Bearer <jeton> -H Idempotency-Key: 7d1e0c5a-retry-demo -d {"method":"card"}
 
 HTTP/1.1 201 Created
 RateLimit-Limit: 150
-RateLimit-Remaining: 137
+RateLimit-Remaining: 133
 RateLimit-Reset: 60
 Idempotent-Replayed: true
 Content-Type: application/json; charset=utf-8
 
 {
-  "id": 4022,
+  "id": 3967,
   "orderId": 5002,
   "amountCents": 1600,
   "currency": "EUR",
   "method": "card",
   "status": "succeeded",
-  "createdAt": "2026-12-10T08:18:11.246Z"
+  "createdAt": "2026-12-11T11:01:29.139Z"
 }
 
 
 ### Nouvelle clé sur la même commande -> 409, pas de 2e débit
-$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Idempotency-Key: 11111111-new-key -d {"method":"card"}
+$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Authorization: Bearer <jeton> -H Idempotency-Key: 11111111-new-key -d {"method":"card"}
 
 HTTP/1.1 409 Conflict
 RateLimit-Limit: 150
-RateLimit-Remaining: 136
+RateLimit-Remaining: 132
 RateLimit-Reset: 60
 Content-Type: application/json; charset=utf-8
 
@@ -111,11 +112,11 @@ Content-Type: application/json; charset=utf-8
 
 
 ### Sans clé -> 400
-$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -d {"method":"card"}
+$ curl -X POST http://localhost:3999/v1/orders/5002/payments -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"method":"card"}
 
 HTTP/1.1 400 Bad Request
 RateLimit-Limit: 150
-RateLimit-Remaining: 135
+RateLimit-Remaining: 131
 RateLimit-Reset: 60
 Content-Type: application/json; charset=utf-8
 
@@ -128,6 +129,6 @@ Content-Type: application/json; charset=utf-8
 
 
 ### Table payments pour la commande 5002
- id   order_id  amount_cents  method    idempotency_key           created_at
-----  --------  ------------  ------  -------------------  ------------------------
-4022      5002          1600  card    7d1e0c5a-retry-demo  2026-12-10T08:18:11.246Z
+ id   order_id  amount_cents  method     idempotency_key            created_at
+----  --------  ------------  ------  ---------------------  ------------------------
+3967      5002          1600  card    1:7d1e0c5a-retry-demo  2026-12-11T11:01:29.139Z

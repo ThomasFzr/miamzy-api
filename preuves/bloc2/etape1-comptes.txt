@@ -1,0 +1,47 @@
+Comptes de démo : client1@miamzy.test, client2@miamzy.test (clients), livreur1@ et livreur2@miamzy.test (livreurs), admin@miamzy.test (admin). Mot de passe : DEMO_PASSWORD (aléatoire, généré pour ce script).
+
+### Inscription en envoyant "role": "admin" -> le compte est créé en client
+$ curl -X POST http://localhost:3997/v1/auth/register -H Content-Type: application/json -d {"email":"eve@mail.fr","password":"un-mot-de-passe-solide","firstName":"Eve","lastName":"Pirate","role":"admin"}
+
+HTTP/1.1 201 Created
+Location: /v1/users/201
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 201,
+  "email": "eve@mail.fr",
+  "firstName": "Eve",
+  "lastName": "Pirate",
+  "phone": null,
+  "role": "client",
+  "memberSince": "2026-12-11T11:02:01.011Z"
+}
+
+
+### Table users (extrait) : aucun mot de passe lisible, seulement un haché scrypt salé
+id          email           role                            password_hash
+---  --------------------  -------  -------------------------------------------------------------
+  1  client1@miamzy.test   client   scrypt$131072$8$1$b0IUU28/et+f/hTGJdqdsA==$MOEluvUDUriP3hzVL…
+  2  client2@miamzy.test   client   scrypt$131072$8$1$C3Pk/hk228LpS1AEkzidWA==$iqxVrbTc/gnN1j53V…
+  3  livreur1@miamzy.test  courier  scrypt$131072$8$1$2YG7jfxV5pdMogHuhhaROQ==$ezWc0pxsIkYNKZ1+z…
+  4  livreur2@miamzy.test  courier  scrypt$131072$8$1$G0lgF0T9ySIvaLS1tH3g9w==$rfbxWgcwFktIaaJXO…
+  5  admin@miamzy.test     admin    scrypt$131072$8$1$lPYHwtle9Uetk57zFLk+oA==$p3DFtiZKrx4g2IPuP…
+201  eve@mail.fr           client   scrypt$131072$8$1$XHb4udV0GxHNpbTJXGJmoA==$fNO3wK+WKYtzYJLwq…
+
+### Deux comptes, même mot de passe de démo -> deux hachés différents (sel aléatoire)
+hach_distincts  comptes
+--------------  -------
+             5        5
+
+### Comptes dont le mot de passe n'est PAS un haché scrypt
+n
+-
+0
+
+### Répartition des rôles
+ role     n
+-------  ---
+admin      1
+client   198
+courier    2
+

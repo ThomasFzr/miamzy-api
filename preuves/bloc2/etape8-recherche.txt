@@ -1,0 +1,67 @@
+### ?q=piz -> les pizzerias
+$ curl http://localhost:3997/v1/restaurants?q=piz
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "data": [
+    {
+      "id": 18,
+      "name": "Pizzeria Express",
+      "city": "Nantes"
+    },
+    {
+      "id": 13,
+      "name": "Pizzeria Gourmand",
+      "city": "Lille"
+    },
+    {
+      "id": 22,
+      "name": "Pizzeria Gourmand",
+      "city": "Paris"
+    },
+    {
+      "id": 2,
+      "name": "Pizzeria Maison",
+      "city": "Bordeaux"
+    },
+    {
+      "id": 7,
+      "name": "Pizzeria Maison",
+      "city": "Bordeaux"
+    },
+    {
+      "id": 4,
+      "name": "Pizzeria Royal",
+      "city": "Nantes"
+    }
+  ]
+}
+
+
+### ?q=' OR '1'='1 -> 0 résultat
+$ curl http://localhost:3997/v1/restaurants?q=%27%20OR%20%271%27%3D%271
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "data": []
+}
+
+
+### La ligne de code qui construit la requête (src/app.js) : le texte reçu est un PARAMÈTRE
+86:    searchRestaurants: db.prepare(`SELECT id, name, city FROM restaurants
+87-                                   WHERE name LIKE ? ESCAPE '\\' ORDER BY name LIMIT ?`),
+240:    res.json({ data: q.searchRestaurants.all(pattern, SEARCH_LIMIT).map(out.restaurant) });
+
+### Toutes les requêtes du projet : recherche d'une concaténation avec une donnée reçue
+$ grep -rnE "(prepare|exec|query)\(.*(\+ *(req|body|raw|q\b)|\$\{(req|body|raw))" src/
+(aucun résultat)
+
+Les seules interpolations ${…} dans du SQL sont des CONSTANTES du code (liste de colonnes ORDER_COLS) :
+77:    pageOrders: db.prepare(`SELECT ${ORDER_COLS} FROM orders ORDER BY id DESC LIMIT ? OFFSET ?`),
+79:    pageOrdersByUser: db.prepare(`SELECT ${ORDER_COLS} FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?`),
+80:    pageOrdersByCourier: db.prepare(`SELECT ${ORDER_COLS} FROM orders WHERE courier_id = ? ORDER BY id DESC LIMIT ? OFFSET ?`),
+

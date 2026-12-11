@@ -1,0 +1,62 @@
+### npm test (TP 1 + bloc 2, une seule commande)
+  ✔ paiement rejoué 3 fois avec la même clé = un seul paiement, 3 réponses identiques (9.005125ms)
+  ✔ paiement sans clé refusé avec un message clair (1.4605ms)
+  ✔ la liste ne déborde jamais : défaut paginé, 100 000 plafonné au max (2.151541ms)
+  ✔ profil sans fuite : ni email, ni téléphone, ni hash, ni dans la commande (1.124709ms)
+  ✔ erreurs honnêtes et de même forme : 404, panier vide, JSON illisible (2.145417ms)
+  ✔ code promo appliqué une seule fois ; sans code, rien ne change (1.875292ms)
+✔ Miamzy API (TP 1, avec authentification) (1585.100167ms)
+  ✔ au-delà de la limite : 429 + Retry-After, les autres clients passent (4.02725ms)
+  ✔ bonus : un livreur qui s'emballe est bloqué, pas les autres (3.234125ms)
+✔ limitation de débit (1556.342333ms)
+  ✔ étape 1 — inscription : le rôle envoyé est ignoré, le mot de passe n'est lisible nulle part (232.771417ms)
+  ✔ étape 2 — connexion : même réponse pour un compte inconnu et un mauvais mot de passe ; jeton de 15 min max (531.798458ms)
+  ✔ étape 2 — sans jeton ou avec un jeton expiré : 401 sur toutes les routes du TP 1 (6.2485ms)
+  ✔ étape 3 — jeton modifié à la main, sans signature, ou signé avec une autre clé : 401 (2.528917ms)
+  ✔ étape 4 — un client ne lit, ne paie, ne voit que ce qui est à lui (IDOR) (3.608833ms)
+  ✔ étape 5 — routes réservées : client 403, sans jeton 401 ; seul le livreur marque « livrée » (3.30825ms)
+  ✔ étape 7 — champs et valeurs vérifiés : rôle, quantité négative, prix envoyé, statut inconnu (2.169625ms)
+  ✔ étape 8 — recherche : pas d'injection SQL, pas de joker (2.043458ms)
+  ✔ étape 10 — jeton partenaire : lecture d'un seul restaurant, rien d'autre, révocable (6.174875ms)
+✔ Attaques rejouées contre l'API (2376.663083ms)
+  ✔ après 5 échecs : 429 + Retry-After, même avec le bon mot de passe ; journal sans mot de passe (1116.450125ms)
+✔ Force brute sur la connexion (étape 6) (2644.099209ms)
+  ✔ l'API refuse de démarrer sans clé, ou avec une clé de moins de 32 caractères (0.228667ms)
+✔ Secrets (étape 9) (0.256792ms)
+  ✔ page « souhaite lire vos commandes », Refuser, Autoriser, jeton limité, révocation (379.941583ms)
+✔ Bonus étape 12 : écran d'autorisation (OAuth 2 + PKCE) (1903.179959ms)
+ℹ tests 20
+ℹ pass 20
+ℹ fail 0
+
+### Sabotage : jeton (protection retirée -> au moins un test passe au rouge)
+  ✖ étape 2 — sans jeton ou avec un jeton expiré : 401 sur toutes les routes du TP 1 (2.380833ms)
+  ✖ étape 3 — jeton modifié à la main, sans signature, ou signé avec une autre clé : 401 (1.02ms)
+ℹ pass 18
+ℹ fail 2
+
+### Sabotage : idor (protection retirée -> au moins un test passe au rouge)
+  ✖ étape 4 — un client ne lit, ne paie, ne voit que ce qui est à lui (IDOR) (2.647583ms)
+ℹ pass 19
+ℹ fail 1
+
+### Sabotage : role (protection retirée -> au moins un test passe au rouge)
+  ✖ étape 1 — inscription : le rôle envoyé est ignoré, le mot de passe n'est lisible nulle part (199.607458ms)
+ℹ pass 19
+ℹ fail 1
+
+### Sabotage : injection (protection retirée -> au moins un test passe au rouge)
+  ✖ étape 8 — recherche : pas d'injection SQL, pas de joker (1.248375ms)
+ℹ pass 19
+ℹ fail 1
+
+### Sabotage : bruteforce (protection retirée -> au moins un test passe au rouge)
+  ✖ après 5 échecs : 429 + Retry-After, même avec le bon mot de passe ; journal sans mot de passe (1108.124875ms)
+ℹ pass 19
+ℹ fail 1
+
+### Sabotage : pkce (protection retirée -> au moins un test passe au rouge)
+  ✖ page « souhaite lire vos commandes », Refuser, Autoriser, jeton limité, révocation (371.969833ms)
+ℹ pass 19
+ℹ fail 1
+

@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Miamzy API
-  version: 1.1.0
+  version: 2.0.0
   description: |
-    API de livraison de repas Miamzy (TP Web services, chapitre 1).
+    API de livraison de repas Miamzy (TP Web services, chapitre 1 puis bloc 2 : sécurité).
 
     **Conventions (valables pour toutes les routes)**
     - Toutes les routes sont sous `/v1`. Pas de verbe dans les URL : le verbe est la méthode HTTP.
@@ -12,9 +12,23 @@ info:
     - **Erreurs** : toujours le même corps `{ "error": { "code", "message", "details"? } }`.
     - **Débit** : 120 requêtes / minute par client (clé `X-Api-Key` si fournie, sinon IP).
       Au-delà : `429` + en-tête `Retry-After` (secondes). En-têtes `RateLimit-*` sur chaque réponse.
-    - Pas d'authentification à ce stade (bloc 2 du cours).
+    - **Authentification (bloc 2)** : `POST /auth/login` renvoie un jeton JWT (HS256, 15 min).
+      Toutes les routes, sauf `POST /auth/register`, `POST /auth/login` et `GET /restaurants`,
+      exigent l'en-tête `Authorization: Bearer <jeton>`. Sans jeton, ou jeton invalide, expiré ou
+      révoqué : `401` + en-tête `WWW-Authenticate: Bearer`.
+    - **Rôles** : `client`, `courier` (livreur), `admin`, `partner` (jeton partenaire en lecture seule).
+      Chaque route indique les rôles autorisés (champ `x-roles`). Rôle non autorisé : `403`.
+      La ressource d'un autre (commande, profil) : `404`, comme si elle n'existait pas.
 
     **Historique**
+    - 2.0.0 (bloc 2) : **changement cassant assumé**. Toutes les routes exigent un jeton ; le client
+      d'une commande vient du jeton (le champ `userId` du corps n'est plus lu). Pas de préfixe `/v2` :
+      l'API n'était pas encore ouverte au public, il n'y a aucune application installée à protéger.
+      Ajouts : inscription, connexion, `/me`, modification du profil, changement de statut d'une
+      commande, recherche de restaurants, routes admin, jetons partenaires, et (bonus) l'écran
+      d'autorisation OAuth 2 : `/oauth/authorize` (page HTML, hors `/v1`), `/oauth/token`,
+      `/me/authorizations`. `courierId` et le statut
+      `delivered` apparaissent dans les commandes.
     - 1.1.0 (étape 7) : ajout **optionnel** de `promoCode` à la création de commande et des champs
       `subtotalCents`, `discountCents`, `promoCode` dans le détail. Changement non cassant : rien n'est
       renommé ni retiré, une commande sans code se comporte exactement comme en 1.0.0. Pas de v2.
@@ -22,7 +36,15 @@ info:
 servers:
   - url: http://localhost:3000/v1
 
+security:
+  - bearerAuth: []
+
 tags:
+  - name: Auth
+    description: Bloc 2 — comptes et jetons
+  - name: Restaurants
+  - name: Admin
+    description: Bloc 2 — réservé au rôle admin
   - name: Orders
   - name: Payments
   - name: Users
@@ -30,11 +52,260 @@ tags:
     description: Bonus étape 9
 
 paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Créer un compte client
+      security: []
+      x-roles: [public]
+      description: |
+        Le compte est **toujours** créé avec le rôle `client`, quoi qu'on envoie : seuls `email`,
+        `password`, `firstName`, `lastName` et `phone` sont lus. Le mot de passe est haché (scrypt)
+        et ne figure dans aucune réponse.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Register' }
+      responses:
+        '201':
+          description: Compte créé
+          headers:
+            Location: { schema: { type: string, example: /v1/users/201 } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: E-mail déjà utilisé (EMAIL_ALREADY_USED)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Se connecter et obtenir un jeton
+      security: []
+      x-roles: [public]
+      description: |
+        Mauvais mot de passe ou compte inconnu : **même** réponse `401 INVALID_CREDENTIALS`.
+        Après **5 échecs** sur un même compte : `429 TOO_MANY_LOGIN_ATTEMPTS` pendant 15 min, même avec
+        le bon mot de passe (en-tête `Retry-After`). Aussi : 20 échecs par IP en 15 min.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, example: client1@miamzy.test }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Connecté
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken: { type: string, description: 'JWT HS256 ; contenu : sub (id), role, iat, exp, iss, aud, jti' }
+                  tokenType: { type: string, enum: [Bearer] }
+                  expiresIn: { type: integer, description: Durée de vie en secondes (900), example: 900 }
+        '401':
+          description: E-mail ou mot de passe incorrect (INVALID_CREDENTIALS)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /me:
+    get:
+      tags: [Users]
+      summary: Mon compte (vue privée)
+      x-roles: [client, courier, admin]
+      responses:
+        '200': { description: Mon compte, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /restaurants:
+    get:
+      tags: [Restaurants]
+      summary: Chercher des restaurants par nom
+      security: []
+      x-roles: [public]
+      description: |
+        Recherche insensible à la casse sur le nom (`?q=piz` → les pizzerias). Le texte est passé
+        à la base comme **paramètre** (jamais collé dans la requête) ; `%` et `_` sont cherchés
+        littéralement. 20 résultats au plus.
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 50, example: piz } }
+      responses:
+        '200':
+          description: Restaurants trouvés
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/Restaurant' } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /oauth/token:
+    post:
+      tags: [Auth]
+      summary: (Bonus) Échanger un code d'autorisation contre un jeton
+      security: []
+      x-roles: [public]
+      description: |
+        Étape finale du parcours OAuth 2 « authorization code » avec **PKCE** (client public, sans secret).
+        Le parcours commence par la page HTML `GET /oauth/authorize` (hors `/v1`, voir README) :
+        `client_id`, `redirect_uri` (exactement celle enregistrée), `state`, `code_challenge`
+        (SHA-256 du `code_verifier`, base64url) et `code_challenge_method=S256`. Le client y saisit ses
+        identifiants et clique « Autoriser » ou « Refuser ». Le code renvoyé est à usage unique et
+        valable 60 s. Le jeton obtenu (rôle `partner`) ne permet que `GET /orders`, limité aux
+        commandes du client qui a donné son accord. Corps en JSON ou en `x-www-form-urlencoded`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grant_type, code, client_id, redirect_uri, code_verifier]
+              properties:
+                grant_type: { type: string, enum: [authorization_code] }
+                code: { type: string }
+                client_id: { type: string, example: nutriapp }
+                redirect_uri: { type: string, example: 'http://localhost:4000/callback' }
+                code_verifier: { type: string, minLength: 43, maxLength: 128 }
+      responses:
+        '200':
+          description: Jeton émis
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken: { type: string }
+                  tokenType: { type: string, enum: [Bearer] }
+                  expiresIn: { type: integer }
+                  scope: { type: string, enum: ['orders:read'] }
+        '400':
+          description: Code invalide, expiré, déjà utilisé, ou code_verifier faux (INVALID_GRANT)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /me/authorizations:
+    get:
+      tags: [Users]
+      summary: (Bonus) Les applications que j'ai autorisées
+      x-roles: [client]
+      responses:
+        '200':
+          description: Autorisations actives
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        clientId: { type: string }
+                        clientName: { type: string }
+                        scope: { type: array, items: { type: string } }
+                        createdAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /me/authorizations/{grantId}:
+    delete:
+      tags: [Users]
+      summary: (Bonus) Retirer l'accès d'une application
+      x-roles: [client]
+      description: Le jeton de l'application est refusé dès la requête suivante (`401 TOKEN_REVOKED`). L'autorisation d'un autre client répond `404`.
+      parameters:
+        - { name: grantId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Accès retiré }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/orders:
+    get:
+      tags: [Admin]
+      summary: Toutes les commandes de tous les clients
+      x-roles: [admin]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, default: 20, maximum: 100 } }
+      responses:
+        '200': { description: Une page de commandes, content: { application/json: { schema: { $ref: '#/components/schemas/OrderPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/partner-tokens:
+    post:
+      tags: [Admin]
+      summary: Émettre un jeton partenaire en lecture seule
+      x-roles: [admin]
+      description: |
+        Jeton limité **à qui** (ce partenaire), **à quoi** (`orders:read` sur UN restaurant) et
+        **pour combien de temps** (30 jours). Le jeton n'est montré qu'une fois.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [partnerName, restaurantId]
+              properties:
+                partnerName: { type: string, minLength: 2, maxLength: 80, example: StatResto }
+                restaurantId: { type: integer, minimum: 1, example: 3 }
+      responses:
+        '201':
+          description: Jeton émis
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PartnerToken'
+                  - type: object
+                    properties:
+                      accessToken: { type: string }
+                      tokenType: { type: string, enum: [Bearer] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /admin/partner-tokens/{tokenId}:
+    delete:
+      tags: [Admin]
+      summary: Révoquer un jeton partenaire
+      x-roles: [admin]
+      description: Le jeton est refusé dès la requête suivante (`401 TOKEN_REVOKED`). Les autres partenaires ne sont pas touchés.
+      parameters:
+        - { name: tokenId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Révoqué }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /orders:
     get:
       tags: [Orders]
       summary: Lister les commandes (paginé)
+      x-roles: [client, courier, admin, partner]
       description: |
+        **Bloc 2** : un client ne voit que **ses** commandes, un livreur celles qu'il livre, l'admin
+        toutes. Le filtre `userId` n'est lu que pour l'admin. Un jeton obtenu par l'écran
+        d'autorisation (bonus) lit les commandes du client qui a donné son accord ; un jeton
+        partenaire de restaurant reçoit `403`.
+
         Retourne une page, jamais toute la table. `pageSize` vaut 20 par défaut et est
         **plafonné à 100** : une demande plus grande n'est pas refusée mais ramenée à 100,
         et `pagination.pageSizeCappedFrom` indique la valeur demandée.
@@ -42,20 +313,50 @@ paths:
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: pageSize, in: query, schema: { type: integer, minimum: 1, default: 20, maximum: 100 } }
-        - { name: userId, in: query, description: Filtre optionnel sur un utilisateur, schema: { type: integer, minimum: 1 } }
+        - { name: userId, in: query, description: (Admin seulement) filtre sur un utilisateur, schema: { type: integer, minimum: 1 } }
       responses:
         '200':
           description: Une page de commandes
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OrderPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /orders/{orderId}:
+    patch:
+      tags: [Orders]
+      summary: Changer le statut d'une commande (livreur assigné ou admin)
+      x-roles: [courier, admin]
+      description: |
+        Seul `status` est lu. Un livreur ne peut que passer **sa** commande de `paid` à `delivered`
+        (sinon `409 INVALID_STATUS_TRANSITION`). Statut inconnu : `422`. Client : `403`.
+      parameters: [{ $ref: '#/components/parameters/orderId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [pending, paid, delivered] }
+      responses:
+        '200': { description: Commande mise à jour, content: { application/json: { schema: { $ref: '#/components/schemas/OrderDetail' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Transition interdite (INVALID_STATUS_TRANSITION)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
     get:
       tags: [Orders]
       summary: Obtenir une commande
+      x-roles: [client, courier, admin]
+      description: La commande d'un autre client renvoie `404`, comme une commande inexistante.
       parameters: [{ $ref: '#/components/parameters/orderId' }]
       responses:
         '200':
@@ -64,16 +365,37 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/OrderDetail' }
         '400': { $ref: '#/components/responses/InvalidId' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /restaurants/{restaurantId}/orders:
+    get:
+      tags: [Orders]
+      summary: Commandes d'un restaurant (admin, ou partenaire de CE restaurant)
+      x-roles: [admin, partner]
+      description: |
+        Même pagination que `GET /orders`. Avec un jeton partenaire : seulement le restaurant du jeton
+        (sinon `403 OUT_OF_SCOPE`), et **sans `userId`** dans les commandes.
+      parameters:
+        - { name: restaurantId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, default: 20, maximum: 100 } }
+      responses:
+        '200': { description: Une page de commandes, content: { application/json: { schema: { $ref: '#/components/schemas/OrderPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Orders]
       summary: Créer une commande dans un restaurant
+      x-roles: [client]
       description: |
         Les prix sont calculés **par le serveur** à partir de la carte du restaurant ; le client
         n'envoie jamais de montant. La commande est créée au statut `pending`.
+        **Bloc 2** : le client est celui du jeton. Seuls `items` et `promoCode` sont lus : un
+        `userId`, un prix ou un statut envoyés sont ignorés.
       parameters:
         - { name: restaurantId, in: path, required: true, schema: { type: integer, minimum: 1 } }
       requestBody:
@@ -82,8 +404,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/CreateOrder' }
             examples:
-              simple: { value: { userId: 12, items: [{ dishId: 1, quantity: 2 }] } }
-              avecPromo: { value: { userId: 12, items: [{ dishId: 1, quantity: 2 }], promoCode: BIENVENUE10 } }
+              simple: { value: { items: [{ dishId: 1, quantity: 2 }] } }
+              avecPromo: { value: { items: [{ dishId: 1, quantity: 2 }], promoCode: BIENVENUE10 } }
       responses:
         '201':
           description: Commande créée
@@ -93,6 +415,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/OrderDetail' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -101,7 +425,10 @@ paths:
     post:
       tags: [Payments]
       summary: Payer une commande (idempotent)
+      x-roles: [client]
       description: |
+        **Bloc 2** : seulement **sa** commande (sinon `404`). La clé d'idempotence est propre à chaque
+        client : la même clé chez deux clients ne désigne pas le même paiement.
         L'en-tête **`Idempotency-Key` est obligatoire**. Le client génère un UUID v4 **par intention
         de paiement** et renvoie **la même clé** s'il réessaie (timeout, coupure réseau).
         - Même clé + même requête → aucun nouveau débit, la réponse d'origine est rejouée à l'identique
@@ -133,6 +460,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Payment' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: Commande déjà payée (code ORDER_ALREADY_PAID)
@@ -144,8 +473,10 @@ paths:
     get:
       tags: [Users]
       summary: Profil public d'un utilisateur
+      x-roles: [client, courier, admin]
       description: |
         Liste blanche de champs. **Ne sortent jamais** : email, téléphone, hash du mot de passe.
+        **Bloc 2** : son propre profil, ou n'importe lequel pour l'admin. Le profil d'un autre : `404`.
       parameters:
         - { name: userId, in: path, required: true, schema: { type: integer, minimum: 1 } }
       responses:
@@ -155,14 +486,41 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/UserProfile' }
         '400': { $ref: '#/components/responses/InvalidId' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+    patch:
+      tags: [Users]
+      summary: Modifier son profil
+      x-roles: [client, courier, admin]
+      description: |
+        Seuls `firstName`, `lastName` et `phone` sont modifiables. Tout autre champ (`role`, `email`,
+        `id`, `password_hash`…) est **ignoré**. Son propre profil, ou n'importe lequel pour l'admin.
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                firstName: { type: string, minLength: 1, maxLength: 50 }
+                lastName: { type: string, minLength: 1, maxLength: 50 }
+                phone: { type: string, example: '+33612345678' }
+      responses:
+        '200': { description: Profil modifié, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
 
   /couriers/{courierId}/position:
     put:
       tags: [Couriers]
       summary: (Bonus) Le livreur remplace sa position courante
+      x-roles: [courier]
       description: |
+        **Bloc 2** : un livreur ne met à jour que **sa** position (`courierId` = son id, sinon `403`).
         `PUT` car on **remplace** la position (une seule par livreur, pas d'historique).
         Limite propre à **chaque livreur** : 20 envois / minute (usage normal : 12/min, un toutes les 5 s).
       parameters:
@@ -184,6 +542,7 @@ paths:
     get:
       tags: [Couriers]
       summary: (Bonus) Le client lit la position du livreur
+      x-roles: [client, courier, admin]
       parameters:
         - { name: courierId, in: path, required: true, schema: { type: integer, minimum: 1 } }
       responses:
@@ -209,7 +568,10 @@ components:
               enum: [INVALID_JSON, INVALID_BODY, INVALID_ID, VALIDATION_FAILED, ORDER_NOT_FOUND, USER_NOT_FOUND,
                      RESTAURANT_NOT_FOUND, POSITION_NOT_FOUND, ROUTE_NOT_FOUND, IDEMPOTENCY_KEY_REQUIRED,
                      IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, ORDER_ALREADY_PAID, RATE_LIMITED,
-                     PAYLOAD_TOO_LARGE, INTERNAL_ERROR]
+                     PAYLOAD_TOO_LARGE, INTERNAL_ERROR, AUTH_REQUIRED, INVALID_TOKEN, TOKEN_EXPIRED,
+                     TOKEN_REVOKED, INVALID_CREDENTIALS, TOO_MANY_LOGIN_ATTEMPTS, FORBIDDEN, OUT_OF_SCOPE,
+                     EMAIL_ALREADY_USED, INVALID_STATUS_TRANSITION, PARTNER_TOKEN_NOT_FOUND,
+                     INVALID_GRANT, AUTHORIZATION_NOT_FOUND]
             message: { type: string, description: Ce qui s'est passé et quoi faire, pour un humain }
             details:
               type: array
@@ -225,7 +587,8 @@ components:
         id: { type: integer, example: 5001 }
         userId: { type: integer, example: 12 }
         restaurantId: { type: integer, example: 3 }
-        status: { type: string, enum: [pending, paid] }
+        status: { type: string, enum: [pending, paid, delivered] }
+        courierId: { type: integer, nullable: true, description: 'Depuis 2.0.0. Livreur assigné.' }
         totalCents: { type: integer, description: Montant à payer en centimes, remise déduite, example: 2490 }
         currency: { type: string, enum: [EUR] }
         createdAt: { type: string, format: date-time, example: '2026-11-20T10:15:00.000Z' }
@@ -269,9 +632,8 @@ components:
 
     CreateOrder:
       type: object
-      required: [userId, items]
+      required: [items]
       properties:
-        userId: { type: integer, minimum: 1 }
         items:
           type: array
           minItems: 1
@@ -302,6 +664,46 @@ components:
         lastNameInitial: { type: string, example: M. }
         memberSince: { type: string, format: date-time }
 
+    Register:
+      type: object
+      required: [email, password, firstName, lastName]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password, minLength: 12, maxLength: 128 }
+        firstName: { type: string, minLength: 1, maxLength: 50 }
+        lastName: { type: string, minLength: 1, maxLength: 50 }
+        phone: { type: string }
+
+    Me:
+      type: object
+      description: Vue privée, réservée au titulaire du compte (ou à l'admin). Jamais le mot de passe ni son haché.
+      properties:
+        id: { type: integer }
+        email: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        phone: { type: string, nullable: true }
+        role: { type: string, enum: [client, courier, admin] }
+        memberSince: { type: string, format: date-time }
+
+    Restaurant:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string, example: Pizzeria Express }
+        city: { type: string }
+
+    PartnerToken:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        partnerName: { type: string }
+        restaurantId: { type: integer }
+        scope: { type: array, items: { type: string, enum: ['orders:read'] } }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        revokedAt: { type: string, format: date-time, nullable: true }
+
     CourierPosition:
       type: object
       properties:
@@ -310,7 +712,21 @@ components:
         lng: { type: number }
         updatedAt: { type: string, format: date-time }
 
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   responses:
+    Unauthorized:
+      description: Jeton manquant, invalide, expiré ou révoqué (AUTH_REQUIRED, INVALID_TOKEN, TOKEN_EXPIRED, TOKEN_REVOKED)
+      headers:
+        WWW-Authenticate: { schema: { type: string, example: 'Bearer realm="miamzy"' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Rôle non autorisé pour cette action (FORBIDDEN, OUT_OF_SCOPE)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     BadRequest:
       description: Requête illisible (INVALID_JSON, INVALID_BODY, INVALID_ID, IDEMPOTENCY_KEY_REQUIRED…)
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

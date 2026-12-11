@@ -1,6 +1,7 @@
-import { scryptSync, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openDb, transaction } from './db.js';
+import { hashPassword } from './passwords.js';
 
 // Générateur pseudo-aléatoire déterministe : même graine => mêmes données (tests reproductibles).
 function rng(seed) {
@@ -21,14 +22,26 @@ const DISHES = ['Plat du jour', 'Spécialité', 'Menu enfant', 'Salade', 'Desser
 const FIRST = ['Léa', 'Hugo', 'Chloé', 'Lucas', 'Inès', 'Nathan', 'Camille', 'Yanis', 'Sarah', 'Tom', 'Karim', 'Emma'];
 const LAST = ['Martin', 'Bernard', 'Dubois', 'Durand', 'Lefebvre', 'Moreau', 'Garcia', 'Roux', 'Fournier', 'Benali'];
 
-export function hashPassword(password) {
-  // N réduit pour que le seed reste rapide ; en production, garder les paramètres par défaut.
-  const salt = randomBytes(16).toString('hex');
-  const hash = scryptSync(password, salt, 32, { N: 1024 }).toString('hex');
-  return `scrypt$${salt}$${hash}`;
-}
+// Bloc 2, étape 1 : comptes de démo (au moins 2 clients, 1 livreur, 1 admin).
+// Leur mot de passe vient de DEMO_PASSWORD (fichier .env), jamais du code.
+export const DEMO_ACCOUNTS = [
+  { id: 1, first: 'Léa', last: 'Martin', email: 'client1@miamzy.test', role: 'client' },
+  { id: 2, first: 'Hugo', last: 'Bernard', email: 'client2@miamzy.test', role: 'client' },
+  { id: 3, first: 'Karim', last: 'Benali', email: 'livreur1@miamzy.test', role: 'courier' },
+  { id: 4, first: 'Inès', last: 'Garcia', email: 'livreur2@miamzy.test', role: 'courier' },
+  { id: 5, first: 'Camille', last: 'Roux', email: 'admin@miamzy.test', role: 'admin' },
+];
+export const COURIER_IDS = DEMO_ACCOUNTS.filter((a) => a.role === 'courier').map((a) => a.id);
 
-export function seed(db, { restaurants = 25, users = 200, orders = 5000, seed: s = 42 } = {}) {
+export async function seed(db, { restaurants = 25, users = 200, orders = 5000, seed: s = 42, demoPassword = process.env.DEMO_PASSWORD } = {}) {
+  if (!demoPassword || demoPassword.length < 12) {
+    throw new Error('DEMO_PASSWORD absent ou trop court (12 caractères minimum). Lancez `npm run init-env`.');
+  }
+  // Hachage AVANT la transaction (scrypt est asynchrone et volontairement lent).
+  const demoHashes = await Promise.all(DEMO_ACCOUNTS.map(() => hashPassword(demoPassword)));
+  // Les autres comptes reçoivent un mot de passe aléatoire que personne ne connaît.
+  const unusableHash = await hashPassword(randomBytes(32).toString('hex'));
+
   const r = rng(s);
   const pick = (arr) => arr[Math.floor(r() * arr.length)];
   const int = (min, max) => min + Math.floor(r() * (max - min + 1));
@@ -40,6 +53,10 @@ export function seed(db, { restaurants = 25, users = 200, orders = 5000, seed: s
     insPromo.run('BIENVENUE10', 10, 1);
     insPromo.run('MIAM20', 20, 1);
     insPromo.run('NOEL2025', 15, 0); // expiré
+
+    // Bonus étape 12 : une application partenaire enregistrée (client public, sans secret : PKCE).
+    db.prepare('INSERT INTO oauth_clients (id, name, redirect_uri) VALUES (?, ?, ?)')
+      .run('nutriapp', 'NutriApp', 'http://localhost:4000/callback');
 
     const insResto = db.prepare('INSERT INTO restaurants (id, name, city, created_at) VALUES (?, ?, ?, ?)');
     const insDish = db.prepare('INSERT INTO dishes (id, restaurant_id, name, price_cents) VALUES (?, ?, ?, ?)');
@@ -59,24 +76,28 @@ export function seed(db, { restaurants = 25, users = 200, orders = 5000, seed: s
     }
 
     const insUser = db.prepare(
-      'INSERT INTO users (id, first_name, last_name, email, phone, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO users (id, first_name, last_name, email, phone, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     );
-    const pwd = hashPassword('motdepasse'); // un seul calcul : le seed reste instantané
-    for (let id = 1; id <= users; id++) {
+    const phone = () => `+336${String(int(0, 99999999)).padStart(8, '0')}`;
+    DEMO_ACCOUNTS.forEach((a, i) => insUser.run(a.id, a.first, a.last, a.email, phone(), demoHashes[i], a.role, new Date(start).toISOString()));
+    const clientIds = DEMO_ACCOUNTS.filter((a) => a.role === 'client').map((a) => a.id);
+    for (let id = DEMO_ACCOUNTS.length + 1; id <= users; id++) {
       const first = pick(FIRST);
       const last = pick(LAST);
       insUser.run(
         id, first, last,
         `${first}.${last}.${id}@example.com`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''),
-        `+336${String(int(0, 99999999)).padStart(8, '0')}`,
-        pwd,
+        phone(),
+        unusableHash,
+        'client',
         new Date(start + r() * span).toISOString()
       );
+      clientIds.push(id);
     }
 
     const insOrder = db.prepare(
-      `INSERT INTO orders (id, user_id, restaurant_id, status, subtotal_cents, discount_cents, total_cents, promo_code, created_at)
-       VALUES (?, ?, ?, ?, ?, 0, ?, NULL, ?)`
+      `INSERT INTO orders (id, user_id, restaurant_id, status, courier_id, subtotal_cents, discount_cents, total_cents, promo_code, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, NULL, ?)`
     );
     const insItem = db.prepare(
       'INSERT INTO order_items (order_id, dish_id, name, unit_price_cents, quantity) VALUES (?, ?, ?, ?, ?)'
@@ -93,7 +114,10 @@ export function seed(db, { restaurants = 25, users = 200, orders = 5000, seed: s
       const subtotal = lines.reduce((sum, l) => sum + l.dish.price * l.qty, 0);
       const createdAt = new Date(start + (span * id) / (orders + 1)).toISOString();
       const paid = r() < 0.8;
-      insOrder.run(id, int(1, users), restaurantId, paid ? 'paid' : 'pending', subtotal, subtotal, createdAt);
+      // Une commande payée a un livreur ; la moitié est déjà livrée.
+      const status = paid ? (r() < 0.5 ? 'delivered' : 'paid') : 'pending';
+      const courierId = paid ? pick(COURIER_IDS) : null;
+      insOrder.run(id, pick(clientIds), restaurantId, status, courierId, subtotal, subtotal, createdAt);
       for (const l of lines) insItem.run(id, l.dish.id, l.dish.name, l.dish.price, l.qty);
       if (paid) insPayment.run(id, subtotal, 'card', `seed-${id}`, createdAt);
     }
@@ -106,7 +130,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const path = process.env.DB_PATH ?? 'miamzy.db';
   for (const f of [path, `${path}-wal`, `${path}-shm`]) rmSync(f, { force: true });
   const db = openDb(path);
-  seed(db);
-  const count = (t) => db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
-  console.log(`Base ${path} : ${count('restaurants')} restaurants, ${count('dishes')} plats, ${count('users')} utilisateurs, ${count('orders')} commandes.`);
+  await seed(db);
+  const c = db.prepare(`SELECT (SELECT COUNT(*) FROM restaurants) AS restaurants, (SELECT COUNT(*) FROM dishes) AS dishes,
+                                (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM orders) AS orders`).get();
+  console.log(`Base ${path} : ${c.restaurants} restaurants, ${c.dishes} plats, ${c.users} utilisateurs, ${c.orders} commandes.`);
+  console.log(`Comptes de démo (mot de passe : DEMO_PASSWORD du fichier .env) : ${DEMO_ACCOUNTS.map((a) => `${a.email} [${a.role}]`).join(', ')}`);
 }

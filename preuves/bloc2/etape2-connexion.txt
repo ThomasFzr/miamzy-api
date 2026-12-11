@@ -1,0 +1,84 @@
+### Bons identifiants -> 200 + jeton
+$ curl -X POST http://localhost:3997/v1/auth/login -H Content-Type: application/json -d {"email":"client1@miamzy.test","password":"<DEMO_PASSWORD>"}
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiY2xpZW50IiwiaWF0IjoxNzk2OTg2OTIxLCJleHAiOjE3OTY5ODc4MjEsImF1ZCI6Im1pYW16eSIsImlzcyI6Im1pYW16eS1hcGkiLCJzdWIiOiIxIiwianRpIjoiZDI0ZTY1ZmQtMDFhZi00ZWNiLWFmYWUtNmNmZDI2Nzg2YzFmIn0.Twa5_eWf5W7grpOO7SDYj-812nj3KN2fEAOO9GTIcxI",
+  "tokenType": "Bearer",
+  "expiresIn": 900
+}
+
+
+### Contenu du jeton (décodé : un JWT est signé, pas chiffré, d'où l'absence de donnée sensible)
+{
+  "role": "client",
+  "iat": 1796986920,
+  "exp": 1796987820,
+  "aud": "miamzy",
+  "iss": "miamzy-api",
+  "sub": "1",
+  "jti": "6785fc44-b253-426c-8fc7-c873a6eafb17"
+}
+
+### Mauvais mot de passe -> 401
+$ curl -X POST http://localhost:3997/v1/auth/login -H Content-Type: application/json -d {"email":"livreur2@miamzy.test","password":"azerty123"}
+
+HTTP/1.1 401 Unauthorized
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "INVALID_CREDENTIALS",
+    "message": "E-mail ou mot de passe incorrect."
+  }
+}
+
+
+### Compte inexistant -> 401, MÊME message
+$ curl -X POST http://localhost:3997/v1/auth/login -H Content-Type: application/json -d {"email":"personne@mail.fr","password":"azerty123"}
+
+HTTP/1.1 401 Unauthorized
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "INVALID_CREDENTIALS",
+    "message": "E-mail ou mot de passe incorrect."
+  }
+}
+
+
+### Route du TP 1 sans jeton -> 401
+$ curl http://localhost:3997/v1/orders
+
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="miamzy"
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "AUTH_REQUIRED",
+    "message": "Jeton manquant. Connectez-vous (POST /v1/auth/login) puis envoyez Authorization: Bearer <jeton>."
+  }
+}
+
+
+Jeton obtenu sur un serveur configuré avec TOKEN_TTL_SECONDS=2 (même clé), puis attente de 3 secondes.
+
+### Jeton expiré -> 401
+$ curl http://localhost:3997/v1/orders -H Authorization: Bearer <jeton>
+
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="miamzy"
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "TOKEN_EXPIRED",
+    "message": "Jeton expiré. Reconnectez-vous pour en obtenir un nouveau."
+  }
+}
+
+

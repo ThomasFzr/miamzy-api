@@ -1,9 +1,9 @@
-### 1. Lister les commandes
-$ curl http://localhost:3999/v1/orders?pageSize=3
+### 1. Lister les commandes (admin)
+$ curl http://localhost:3999/v1/orders?pageSize=3 -H Authorization: Bearer <jeton>
 
 HTTP/1.1 200 OK
 RateLimit-Limit: 150
-RateLimit-Remaining: 148
+RateLimit-Remaining: 144
 RateLimit-Reset: 60
 Content-Type: application/json; charset=utf-8
 
@@ -11,28 +11,31 @@ Content-Type: application/json; charset=utf-8
   "data": [
     {
       "id": 5000,
-      "userId": 57,
-      "restaurantId": 20,
-      "status": "paid",
-      "totalCents": 2970,
+      "userId": 26,
+      "restaurantId": 11,
+      "status": "pending",
+      "courierId": null,
+      "totalCents": 5970,
       "currency": "EUR",
       "createdAt": "2026-10-31T22:32:27.930Z"
     },
     {
       "id": 4999,
-      "userId": 87,
-      "restaurantId": 15,
+      "userId": 26,
+      "restaurantId": 14,
       "status": "paid",
-      "totalCents": 1690,
+      "courierId": 3,
+      "totalCents": 2780,
       "currency": "EUR",
       "createdAt": "2026-10-31T21:04:55.860Z"
     },
     {
       "id": 4998,
-      "userId": 12,
-      "restaurantId": 20,
-      "status": "paid",
-      "totalCents": 8970,
+      "userId": 55,
+      "restaurantId": 22,
+      "status": "delivered",
+      "courierId": 3,
+      "totalCents": 8830,
       "currency": "EUR",
       "createdAt": "2026-10-31T19:37:23.791Z"
     }
@@ -51,61 +54,57 @@ Content-Type: application/json; charset=utf-8
 }
 
 
-### 2. Obtenir une commande
-$ curl http://localhost:3999/v1/orders/1
+### 2. Obtenir une commande (admin)
+$ curl http://localhost:3999/v1/orders/1 -H Authorization: Bearer <jeton>
 
 HTTP/1.1 200 OK
 RateLimit-Limit: 150
-RateLimit-Remaining: 147
+RateLimit-Remaining: 143
 RateLimit-Reset: 60
 Content-Type: application/json; charset=utf-8
 
 {
   "id": 1,
-  "userId": 45,
-  "restaurantId": 17,
-  "status": "pending",
-  "totalCents": 1790,
+  "userId": 51,
+  "restaurantId": 13,
+  "status": "delivered",
+  "courierId": 3,
+  "totalCents": 4580,
   "currency": "EUR",
   "createdAt": "2026-01-01T01:27:32.069Z",
   "items": [
     {
-      "dishId": 97,
-      "name": "Plat du jour crêperie",
-      "unitPriceCents": 450,
+      "dishId": 76,
+      "name": "Menu enfant pizzeria",
+      "unitPriceCents": 2290,
       "quantity": 2
-    },
-    {
-      "dishId": 98,
-      "name": "Spécialité crêperie",
-      "unitPriceCents": 890,
-      "quantity": 1
     }
   ],
-  "subtotalCents": 1790,
+  "subtotalCents": 4580,
   "discountCents": 0,
   "promoCode": null
 }
 
 
 ### 3. Créer une commande (201 + Location)
-$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":12,"items":[{"dishId":1,"quantity":2},{"dishId":2,"quantity":1}]}
+$ curl -X POST http://localhost:3999/v1/restaurants/1/orders -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"items":[{"dishId":1,"quantity":2},{"dishId":2,"quantity":1}]}
 
 HTTP/1.1 201 Created
 RateLimit-Limit: 150
-RateLimit-Remaining: 146
+RateLimit-Remaining: 142
 RateLimit-Reset: 60
 Location: /v1/orders/5001
 Content-Type: application/json; charset=utf-8
 
 {
   "id": 5001,
-  "userId": 12,
+  "userId": 1,
   "restaurantId": 1,
   "status": "pending",
+  "courierId": null,
   "totalCents": 2450,
   "currency": "EUR",
-  "createdAt": "2026-12-10T08:18:11.163Z",
+  "createdAt": "2026-12-11T11:01:29.033Z",
   "items": [
     {
       "dishId": 1,
@@ -127,40 +126,40 @@ Content-Type: application/json; charset=utf-8
 
 
 ### 4. Payer la commande
-$ curl -X POST http://localhost:3999/v1/orders/5001/payments -H Content-Type: application/json -H Idempotency-Key: 9b2f4c1e-demo-etape1 -d {"method":"card"}
+$ curl -X POST http://localhost:3999/v1/orders/5001/payments -H Content-Type: application/json -H Authorization: Bearer <jeton> -H Idempotency-Key: 9b2f4c1e-demo-etape1 -d {"method":"card"}
 
 HTTP/1.1 201 Created
 RateLimit-Limit: 150
-RateLimit-Remaining: 145
+RateLimit-Remaining: 141
 RateLimit-Reset: 60
 Idempotent-Replayed: false
 Content-Type: application/json; charset=utf-8
 
 {
-  "id": 4021,
+  "id": 3966,
   "orderId": 5001,
   "amountCents": 2450,
   "currency": "EUR",
   "method": "card",
   "status": "succeeded",
-  "createdAt": "2026-12-10T08:18:11.176Z"
+  "createdAt": "2026-12-11T11:01:29.048Z"
 }
 
 
 ### 5. Profil utilisateur
-$ curl http://localhost:3999/v1/users/12
+$ curl http://localhost:3999/v1/users/1 -H Authorization: Bearer <jeton>
 
 HTTP/1.1 200 OK
 RateLimit-Limit: 150
-RateLimit-Remaining: 144
+RateLimit-Remaining: 140
 RateLimit-Reset: 60
 Content-Type: application/json; charset=utf-8
 
 {
-  "id": 12,
-  "firstName": "Nathan",
-  "lastNameInitial": "D.",
-  "memberSince": "2026-01-11T14:01:43.574Z"
+  "id": 1,
+  "firstName": "Léa",
+  "lastNameInitial": "M.",
+  "memberSince": "2026-01-01T00:00:00.000Z"
 }
 
 

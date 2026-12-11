@@ -1,0 +1,109 @@
+Commande 5001 créée par client1 (id 1). Mêmes requêtes avec client1 puis client2 (id 2).
+
+================ client1 ================
+### GET /v1/orders?pageSize=100 : les userId présents dans la liste
+{"totalItems":30,"userIdsPresents":[1]}
+
+### GET /v1/orders?userId=1 (tentative de lire les commandes de client1)
+{"userIdsPresents":[1]}
+
+### client1 : GET /v1/orders/5001
+$ curl http://localhost:3997/v1/orders/5001 -H Authorization: Bearer <jeton>
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 5001,
+  "userId": 1,
+  "restaurantId": 1,
+  "status": "pending",
+  "courierId": null,
+  "totalCents": 750,
+  "currency": "EUR",
+  "createdAt": "2026-12-11T11:02:05.059Z",
+  "items": [
+    {
+      "dishId": 1,
+      "name": "Plat du jour libanais",
+      "unitPriceCents": 750,
+      "quantity": 1
+    }
+  ],
+  "subtotalCents": 750,
+  "discountCents": 0,
+  "promoCode": null
+}
+
+
+### client1 : GET /v1/users/1
+$ curl http://localhost:3997/v1/users/1 -H Authorization: Bearer <jeton>
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 1,
+  "firstName": "Léa",
+  "lastNameInitial": "M.",
+  "memberSince": "2026-01-01T00:00:00.000Z"
+}
+
+
+================ client2 ================
+### GET /v1/orders?pageSize=100 : les userId présents dans la liste
+{"totalItems":21,"userIdsPresents":[2]}
+
+### GET /v1/orders?userId=1 (tentative de lire les commandes de client1)
+{"userIdsPresents":[2]}
+
+### client2 : GET /v1/orders/5001
+$ curl http://localhost:3997/v1/orders/5001 -H Authorization: Bearer <jeton>
+
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "ORDER_NOT_FOUND",
+    "message": "Aucune commande avec l'id 5001."
+  }
+}
+
+
+### client2 : GET /v1/users/1
+$ curl http://localhost:3997/v1/users/1 -H Authorization: Bearer <jeton>
+
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "USER_NOT_FOUND",
+    "message": "Aucun utilisateur avec l'id 1."
+  }
+}
+
+
+### client2 : payer la commande 5001 de client1 -> refusé
+$ curl -X POST http://localhost:3997/v1/orders/5001/payments -H Content-Type: application/json -H Authorization: Bearer <jeton> -H Idempotency-Key: 3f1c9a2e-idor-demo -d {"method":"card"}
+
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "ORDER_NOT_FOUND",
+    "message": "Aucune commande avec l'id 5001."
+  }
+}
+
+
+### Table payments pour la commande 5001 (aucun paiement) et son statut
+paiements
+---------
+        0
+ id   user_id  status
+----  -------  -------
+5001        1  pending
+

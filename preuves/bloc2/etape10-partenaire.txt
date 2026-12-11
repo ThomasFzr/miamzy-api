@@ -1,0 +1,148 @@
+### L'admin émet un jeton partenaire limité au restaurant 3, en lecture des commandes
+$ curl -X POST http://localhost:3997/v1/admin/partner-tokens -H 'Authorization: Bearer <jeton admin>' -d '{"partnerName":"StatResto","restaurantId":3}'
+
+HTTP/1.1 201 Created
+Location: /v1/admin/partner-tokens/9b4ee3c9-fec7-4367-8206-dd41a5b09d00
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": "9b4ee3c9-fec7-4367-8206-dd41a5b09d00",
+  "partnerName": "StatResto",
+  "restaurantId": 3,
+  "scope": [
+    "orders:read"
+  ],
+  "createdAt": "2026-12-11T11:02:06.605Z",
+  "expiresAt": "2027-01-10T11:02:06.605Z",
+  "revokedAt": null,
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicGFydG5lciIsInNjb3BlIjpbIm9yZGVyczpyZWFkIl0sInJlc3RhdXJhbnRJZCI6MywiaWF0IjoxNzk2OTg2OTI2LCJleHAiOjE3OTk1Nzg5MjYsImF1ZCI6Im1pYW16eSIsImlzcyI6Im1pYW16eS1hcGkiLCJzdWIiOiJwYXJ0bmVyOjliNGVlM2M5LWZlYzctNDM2Ny04MjA2LWRkNDFhNWIwOWQwMCIsImp0aSI6IjliNGVlM2M5LWZlYzctNDM2Ny04MjA2LWRkNDFhNWIwOWQwMCJ9.8sKNpPWcSvFkpMk4XIQiTfyOOqkeCrBCi-NGQO_f2Dw",
+  "tokenType": "Bearer"
+}
+
+### Contenu du jeton partenaire (décodé)
+{
+  "role": "partner",
+  "scope": [
+    "orders:read"
+  ],
+  "restaurantId": 3,
+  "iat": 1796986926,
+  "exp": 1799578926,
+  "aud": "miamzy",
+  "iss": "miamzy-api",
+  "sub": "partner:9b4ee3c9-fec7-4367-8206-dd41a5b09d00",
+  "jti": "9b4ee3c9-fec7-4367-8206-dd41a5b09d00"
+}
+
+### 1. Lire les commandes du restaurant 3 -> 200 (sans userId : le partenaire ne sait pas QUI a commandé)
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "data": [
+    {
+      "id": 4971,
+      "restaurantId": 3,
+      "status": "paid",
+      "courierId": 4,
+      "totalCents": 13670,
+      "currency": "EUR",
+      "createdAt": "2026-10-30T04:13:57.912Z"
+    },
+    {
+      "id": 4966,
+      "restaurantId": 3,
+      "status": "pending",
+      "courierId": null,
+      "totalCents": 12520,
+      "currency": "EUR",
+      "createdAt": "2026-10-29T20:56:17.564Z"
+    },
+    {
+      "id": 4897,
+      "restaurantId": 3,
+      "status": "pending",
+      "courierId": null,
+      "totalCents": 10970,
+      "currency": "EUR",
+      "createdAt": "2026-10-25T16:16:24.763Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "pageSize": 3,
+    "totalItems": 171,
+    "totalPages": 57
+  },
+  "links": {
+    "self": "/v1/restaurants/3/orders?page=1&pageSize=3",
+    "next": "/v1/restaurants/3/orders?page=2&pageSize=3",
+    "prev": null
+  }
+}
+
+
+### 2a. Créer une commande -> 403
+$ curl -X POST http://localhost:3997/v1/restaurants/3/orders -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"items":[{"dishId":1,"quantity":1}]}
+
+HTTP/1.1 403 Forbidden
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "FORBIDDEN",
+    "message": "Votre compte n'a pas le droit d'effectuer cette action."
+  }
+}
+
+
+### 2b. Payer une commande -> 403
+$ curl -X POST http://localhost:3997/v1/orders/262/payments -H Content-Type: application/json -H Authorization: Bearer <jeton> -H Idempotency-Key: 9d2e-partner-demo -d {"method":"card"}
+
+HTTP/1.1 403 Forbidden
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "FORBIDDEN",
+    "message": "Votre compte n'a pas le droit d'effectuer cette action."
+  }
+}
+
+
+### 3. Lire les commandes du restaurant 4 -> 403
+$ curl http://localhost:3997/v1/restaurants/4/orders -H Authorization: Bearer <jeton>
+
+HTTP/1.1 403 Forbidden
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "OUT_OF_SCOPE",
+    "message": "Ce jeton ne donne accès qu'aux commandes d'un autre restaurant."
+  }
+}
+
+
+### Révocation de CE partenaire par l'admin -> 204
+$ curl -X DELETE http://localhost:3997/v1/admin/partner-tokens/9b4ee3c9-fec7-4367-8206-dd41a5b09d00 -H Authorization: Bearer <jeton>
+
+HTTP/1.1 204 No Content
+
+
+
+### Le même jeton, après révocation -> 401
+$ curl http://localhost:3997/v1/restaurants/3/orders -H Authorization: Bearer <jeton>
+
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="miamzy"
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "TOKEN_REVOKED",
+    "message": "Cet accès a été révoqué. Il faut demander une nouvelle autorisation."
+  }
+}
+
+

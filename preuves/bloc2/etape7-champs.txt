@@ -1,0 +1,97 @@
+### 1. client2 modifie son profil en envoyant "role": "admin" -> le rôle ne change pas
+$ curl -X PATCH http://localhost:3997/v1/users/2 -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"firstName":"Hugo","role":"admin"}
+
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 2,
+  "email": "client2@miamzy.test",
+  "firstName": "Hugo",
+  "lastName": "Bernard",
+  "phone": "+33677016470",
+  "role": "client",
+  "memberSince": "2026-01-01T00:00:00.000Z"
+}
+
+
+### En base
+id         email          role
+--  -------------------  ------
+ 2  client2@miamzy.test  client
+
+### 2. Quantité négative -> 422
+$ curl -X POST http://localhost:3997/v1/restaurants/1/orders -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"items":[{"dishId":1,"quantity":-3}]}
+
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "La requête contient des champs invalides. Corrigez les champs listés dans details.",
+    "details": [
+      {
+        "field": "items[0].quantity",
+        "issue": "entier entre 1 et 50 requis"
+      }
+    ]
+  }
+}
+
+
+### 3. Commande en envoyant son propre prix (et un statut, et le userId d'un autre) -> tout est ignoré
+$ curl -X POST http://localhost:3997/v1/restaurants/1/orders -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"items":[{"dishId":1,"quantity":2,"unitPriceCents":1}],"totalCents":0,"status":"paid","userId":1}
+
+HTTP/1.1 201 Created
+Location: /v1/orders/5002
+Content-Type: application/json; charset=utf-8
+
+{
+  "id": 5002,
+  "userId": 2,
+  "restaurantId": 1,
+  "status": "pending",
+  "courierId": null,
+  "totalCents": 1500,
+  "currency": "EUR",
+  "createdAt": "2026-12-11T11:02:06.357Z",
+  "items": [
+    {
+      "dishId": 1,
+      "name": "Plat du jour libanais",
+      "unitPriceCents": 750,
+      "quantity": 2
+    }
+  ],
+  "subtotalCents": 1500,
+  "discountCents": 0,
+  "promoCode": null
+}
+
+
+### Prix réel du plat 1 en base
+id          name           price_cents
+--  ---------------------  -----------
+ 1  Plat du jour libanais          750
+
+### 4. Statut de commande qui n'existe pas -> 422
+$ curl -X PATCH http://localhost:3997/v1/orders/3 -H Content-Type: application/json -H Authorization: Bearer <jeton> -d {"status":"teleportee"}
+
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "La requête contient des champs invalides. Corrigez les champs listés dans details.",
+    "details": [
+      {
+        "field": "status",
+        "issue": "valeur attendue : pending, paid, delivered"
+      }
+    ]
+  }
+}
+
+

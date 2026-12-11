@@ -1,25 +1,26 @@
 ### Profil renvoyé par l'API
-$ curl http://localhost:3999/v1/users/12
+$ curl http://localhost:3999/v1/users/1 -H Authorization: Bearer <jeton>
 
 HTTP/1.1 200 OK
 RateLimit-Limit: 150
-RateLimit-Remaining: 134
+RateLimit-Remaining: 130
 RateLimit-Reset: 60
 Content-Type: application/json; charset=utf-8
 
 {
-  "id": 12,
-  "firstName": "Nathan",
-  "lastNameInitial": "D.",
-  "memberSince": "2026-01-11T14:01:43.574Z"
+  "id": 1,
+  "firstName": "Léa",
+  "lastNameInitial": "M.",
+  "memberSince": "2026-01-01T00:00:00.000Z"
 }
 
 
-### Ce que contient la base pour l'utilisateur 12
-           id: 12
-   first_name: Nathan
-    last_name: Dubois
-        email: nathan.dubois.12@example.com
-        phone: +33649934012
-password_hash: scrypt$f8978a1de942fc381deb523ac526eb11$2df305cad82940b0d76ba3a6278a3a6fa0fb3a6e56ef459d30a485c1a69397bb
-   created_at: 2026-01-11T14:01:43.574Z
+### Ce que contient la base pour l'utilisateur 1
+           id: 1
+   first_name: Léa
+    last_name: Martin
+        email: client1@miamzy.test
+        phone: +33620656148
+password_hash: scrypt$131072$8$1$ZKI/cm2pza4qGaDwZ8cszg==$HQ0K/thkJOlWi3ZBjo9rj1A1syiOmh8v262dX9lj5EE=
+         role: client
+   created_at: 2026-01-01T00:00:00.000Z

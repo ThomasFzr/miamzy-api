@@ -1,20 +1,23 @@
 {
   "name": "miamzy-api",
   "version": "1.0.0",
-  "description": "API REST de Miamzy — TP Web services chapitre 1",
+  "description": "API REST de Miamzy — TP Web services, blocs 1 et 2",
   "main": "src/server.js",
   "scripts": {
-    "start": "node src/server.js",
-    "seed": "node src/seed.js",
-    "test": "node --test",
-    "preuves": "bash scripts/preuves.sh"
+    "init-env": "node scripts/init-env.js",
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "seed": "node --env-file-if-exists=.env src/seed.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "preuves": "bash scripts/preuves.sh",
+    "preuves:bloc2": "bash scripts/preuves-bloc2.sh"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "express": "^5.1.0"
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2"
   },
   "engines": {
     "node": ">=22.13"

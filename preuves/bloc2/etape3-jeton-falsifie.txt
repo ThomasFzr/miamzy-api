@@ -1,0 +1,71 @@
+### Jeton client d'origine, décodé
+{
+  "role": "client",
+  "iat": 1796986920,
+  "exp": 1796987820,
+  "aud": "miamzy",
+  "iss": "miamzy-api",
+  "sub": "1",
+  "jti": "6785fc44-b253-426c-8fc7-c873a6eafb17"
+}
+
+### Jeton modifié à la main (role: admin), signature d'origine conservée
+{
+  "role": "admin",
+  "iat": 1796986920,
+  "exp": 1796987820,
+  "aud": "miamzy",
+  "iss": "miamzy-api",
+  "sub": "1",
+  "jti": "6785fc44-b253-426c-8fc7-c873a6eafb17"
+}
+
+### 1. Rôle changé à la main -> 401
+$ curl http://localhost:3997/v1/admin/orders -H Authorization: Bearer <jeton>
+
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="miamzy"
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "INVALID_TOKEN",
+    "message": "Jeton invalide. Reconnectez-vous pour en obtenir un nouveau."
+  }
+}
+
+
+### 2. Jeton sans signature (alg: none) -> 401
+$ curl http://localhost:3997/v1/admin/orders -H Authorization: Bearer <jeton>
+
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="miamzy"
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "INVALID_TOKEN",
+    "message": "Jeton invalide. Reconnectez-vous pour en obtenir un nouveau."
+  }
+}
+
+
+### 3. Jeton signé avec une autre clé -> 401
+$ curl http://localhost:3997/v1/admin/orders -H Authorization: Bearer <jeton>
+
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="miamzy"
+Content-Type: application/json; charset=utf-8
+
+{
+  "error": {
+    "code": "INVALID_TOKEN",
+    "message": "Jeton invalide. Reconnectez-vous pour en obtenir un nouveau."
+  }
+}
+
+
+### La ligne qui VÉRIFIE le jeton (src/auth.js)
+9:// ou signé autrement est refusé par jwt.verify, avant même de lire son contenu.
+58:      payload = jwt.verify(match[1], config.jwtSecret, { algorithms: ALGORITHMS, issuer: ISSUER, audience: AUDIENCE });
+

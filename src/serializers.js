@@ -19,6 +19,7 @@ export function orderSummary(row) {
     userId: row.user_id, // jamais l'objet user complet
     restaurantId: row.restaurant_id,
     status: row.status,
+    courierId: row.courier_id ?? null,
     totalCents: row.total_cents,
     currency: CURRENCY,
     createdAt: row.created_at,
@@ -56,4 +57,41 @@ export function payment(row) {
 
 export function courierPosition(row) {
   return { courierId: row.courier_id, lat: row.lat, lng: row.lng, updatedAt: row.updated_at };
+}
+
+// ---------- Bloc 2 ----------
+// Vue « moi » : uniquement pour le titulaire du compte (ou un admin). Jamais le haché.
+export function privateUser(row) {
+  return {
+    id: row.id,
+    email: row.email,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    phone: row.phone ?? null,
+    role: row.role,
+    memberSince: row.created_at,
+  };
+}
+
+// Vue partenaire (étape 10) : une appli de statistiques n'a pas besoin de savoir QUI
+// a commandé. On retire userId : minimisation des données (RGPD).
+export function orderForPartner(row) {
+  const { userId, ...rest } = orderSummary(row);
+  return rest;
+}
+
+export function restaurant(row) {
+  return { id: row.id, name: row.name, city: row.city };
+}
+
+export function partnerToken(row) {
+  return {
+    id: row.id,
+    partnerName: row.partner_name,
+    restaurantId: row.restaurant_id,
+    scope: row.scope.split(' '),
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    revokedAt: row.revoked_at,
+  };
 }
